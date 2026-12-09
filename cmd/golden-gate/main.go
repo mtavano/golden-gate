@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 	// Embed the timezone database: the runtime image may not ship tzdata and
@@ -24,8 +23,6 @@ import (
 	"github.com/mtavano/golden-gate/internal/proxy"
 	"github.com/mtavano/golden-gate/internal/service"
 	"github.com/mtavano/golden-gate/internal/storage"
-	"github.com/mtavano/golden-gate/migrations"
-	"github.com/pressly/goose/v3"
 	"go.uber.org/zap"
 )
 
@@ -40,22 +37,21 @@ func main() {
 	for _, note := range conf.ApplyPlatformDefaults(os.LookupEnv) {
 		logger.Info(note)
 	}
-	if config.OnRailway(os.LookupEnv) && os.Getenv("RAILWAY_VOLUME_MOUNT_PATH") == "" {
-		logger.Warn("running on Railway without a volume: routes, password and request history are lost on every deploy; attach a volume at /data")
+	storageWarning := conf.EphemeralStorageWarning(os.LookupEnv)
+	if storageWarning != "" {
+		logger.Warn(storageWarning)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(conf.DBPath), 0o755); err != nil {
-		log.Fatalf("Error creating data directory: %v", err)
-	}
-
-	db, err := storage.NewSqlStore(conf.DBDriver, conf.DBPath)
+	db, err := storage.Open(conf.DatabaseURL, conf.DBPath)
 	check(err)
+	defer db.Close()
+	logger.Info("database ready", zap.String("engine", db.Describe()))
 
-	check(goose.SetDialect(conf.DBDriver))
-	goose.SetBaseFS(migrations.EmbeddedFS)
-	check(goose.Up(db.DB.DB, "."))
-
-	cfgMgr, err := internalConfig.NewManager(conf.ConfigPath, logger)
+	cfgMgr, err := internalConfig.NewManager(
+		internalConfig.NewDBStore(db, db.Describe()),
+		conf.ConfigPath,
+		logger,
+	)
 	check(err)
 
 	requestSvc := service.NewRequestSvc(db)
@@ -72,7 +68,8 @@ func main() {
 	dashboardHandler := dashboard.NewHandler(requestSvc, cfgMgr).
 		SetLocation(conf.TimeZone).
 		WithAdmin(admin).
-		WithSessions(sessions)
+		WithSessions(sessions).
+		WithStorageWarning(storageWarning)
 
 	// Every dashboard page (read and edit) requires a login session: stored
 	// bodies may hold secrets, so viewing them is privileged too. SameOrigin
@@ -104,11 +101,8 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	go func() {
-		if err := cfgMgr.Watch(ctx); err != nil {
-			logger.Error("config watcher exited", zap.Error(err))
-		}
-	}()
+	// Pick up route changes saved by other replicas (Postgres).
+	go cfgMgr.Watch(ctx, internalConfig.DefaultPollInterval)
 
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%d", conf.Port),
@@ -131,8 +125,7 @@ func main() {
 
 	logger.Info("starting server",
 		zap.String("addr", srv.Addr),
-		zap.String("config", conf.ConfigPath),
-		zap.String("db", conf.DBPath),
+		zap.String("db", db.Describe()),
 	)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Error starting server: %v", err)

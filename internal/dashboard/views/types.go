@@ -38,7 +38,8 @@ type ExploreView struct {
 
 // EditorView holds the state of the routes manager page.
 type EditorView struct {
-	Path              string     // file backing the config
+	Storage           string     // where routes are stored (PostgreSQL, SQLite)
+	StorageWarning    string     // non-persistent storage warning, if any
 	Routes            []RouteRow // current routes, sorted by name
 	Draft             RouteRow   // values for the "new route" form (kept on error)
 	Content           string     // raw JSON for advanced mode

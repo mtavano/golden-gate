@@ -2,32 +2,17 @@ package auth
 
 import (
 	"errors"
-	"path/filepath"
 	"testing"
 
 	"github.com/mtavano/golden-gate/internal/storage"
-	"github.com/mtavano/golden-gate/migrations"
-	"github.com/pressly/goose/v3"
+	"github.com/mtavano/golden-gate/internal/storage/storagetest"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
 
 func newDB(t *testing.T) *storage.SqlStore {
 	t.Helper()
-	db, err := storage.NewSqlStore("sqlite", filepath.Join(t.TempDir(), "gg.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	goose.SetBaseFS(migrations.EmbeddedFS)
-	goose.SetLogger(goose.NopLogger())
-	if err := goose.SetDialect("sqlite"); err != nil {
-		t.Fatal(err)
-	}
-	if err := goose.Up(db.DB.DB, "."); err != nil {
-		t.Fatal(err)
-	}
-	return db
+	return storagetest.SQLite(t)
 }
 
 func TestEnvPasswordThenChangeFromPanel(t *testing.T) {

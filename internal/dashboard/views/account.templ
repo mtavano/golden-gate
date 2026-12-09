@@ -63,3 +63,11 @@ templ passwordBanner() {
 		⚠ Estás usando la clave inicial del panel. <span class="underline">Cámbiala aquí</span>.
 	</a>
 }
+
+// storageBanner warns that data is not persistent and will be lost on the
+// next deploy.
+templ storageBanner(msg string) {
+	<div class="bg-red-900/40 border border-red-700 text-red-300 p-3 rounded text-sm">
+		⛔ { msg }
+	</div>
+}
