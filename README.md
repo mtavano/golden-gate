@@ -95,6 +95,7 @@ Respuestas del gateway:
 | `SESSION_TTL` | `168h` | Duración de la sesión del panel (duración de Go). |
 | `ADMIN_PASSWORD_RESET` | `false` | Recuperación: si es `true`, borra la clave guardada al arrancar y vuelve a `EDITOR_PASS`. Quitarla después de entrar. |
 | `DATABASE_URL` | _(vacío)_ | **Producción.** URL de PostgreSQL (en Railway: `${{Postgres.DATABASE_URL}}`). Si está vacía se usa SQLite en `DB_PATH`. |
+| `DB_SCHEMA` | `golden_gate` | Schema de Postgres donde van **todas** las tablas del gateway; se crea solo si no existe. Así una base compartida con otras apps no se mezcla (ni su tabla de migraciones). `public` para usar el schema por defecto. |
 | `DB_PATH` | `./data/golden_gate.db` | Archivo SQLite, solo sin `DATABASE_URL`. En Railway con volumen, por defecto `<volumen>/golden_gate.db`. |
 | `CONFIG_PATH` | `./configs/service.json` | Rutas iniciales: se cargan **solo la primera vez**, cuando la base no tiene rutas. Si el archivo no existe, se usan las de ejemplo del binario. |
 | `PORT` | `8080` | Puerto HTTP. |
@@ -159,6 +160,8 @@ Para revisar el plan localmente: `railpack info .` (CLI: `go install github.com/
    EDITOR_PASS=<clave inicial>
    ```
    `${{Postgres.DATABASE_URL}}` es una referencia: Railway la reemplaza por la URL interna de la base. Si el servicio de base no se llama `Postgres`, usa su nombre.
+
+   **Se puede usar una base que ya tiene datos de otra app.** El gateway crea su propio schema (`golden_gate`, configurable con `DB_SCHEMA`) y no toca nada fuera de él: ni tablas, ni datos, ni la tabla `goose_db_version` de otra app. El usuario de la base necesita permiso para `CREATE SCHEMA` (el de Railway lo tiene).
    Si omites `EDITOR_PASS`, busca en los logs del deploy la línea `dashboard password generated`.
 4. **Healthcheck**: Settings → Deploy → Healthcheck Path = **`/healthz`**. Responde 200 si la base está accesible y no requiere token.
 5. **Dominio**: Settings → Networking → Generate Domain. La app escucha en `PORT` (Railway la define; si no, 8080). Si Railway pide el puerto del dominio, usa el que aparece en los logs (`starting server`).
