@@ -43,7 +43,7 @@ func Editor(v EditorView) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"space-y-6\"><div class=\"flex items-center justify-between\"><a href=\"/dashboard\" class=\"text-sm text-blue-600 hover:underline\">← Volver al dashboard</a><h1 class=\"text-2xl font-bold text-gray-900\">Rutas</h1></div><div class=\"bg-white shadow rounded-lg p-4 text-sm text-gray-700 space-y-2\"><p>Una ruta reenvía <span class=\"font-mono\">/prefijo/lo-que-sea</span> a <span class=\"font-mono\">target/lo-que-sea</span>. Los cambios se aplican al guardar, sin redeploy.</p><p>Los clientes deben enviar el header <span class=\"font-mono font-semibold\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"space-y-6\"><div class=\"flex items-center justify-between\"><a href=\"/dashboard\" class=\"text-sm text-blue-400 hover:underline\">← Volver al dashboard</a><h1 class=\"text-2xl font-bold text-white\">Rutas</h1></div><div class=\"bg-gray-800 shadow rounded-lg p-4 text-sm text-gray-300 space-y-2 border border-gray-700\"><p>Una ruta reenvía <span class=\"font-mono\">/prefijo/lo-que-sea</span> a <span class=\"font-mono\">target/lo-que-sea</span>. Los cambios se aplican al guardar, sin redeploy.</p><p>Los clientes deben enviar el header <span class=\"font-mono font-semibold\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -56,7 +56,7 @@ func Editor(v EditorView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</span>.</p><p class=\"text-xs text-gray-500\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</span>.</p><p class=\"text-xs text-gray-400\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -93,14 +93,14 @@ func Editor(v EditorView) templ.Component {
 				}
 			}
 			if v.Success != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<div class=\"bg-green-50 border border-green-200 text-green-800 p-3 rounded\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<div class=\"bg-green-900/40 border border-green-700 text-green-300 p-3 rounded\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var6 string
 				templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(v.Success)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/editor.templ`, Line: 29, Col: 91}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/editor.templ`, Line: 29, Col: 95}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 				if templ_7745c5c3_Err != nil {
@@ -112,14 +112,14 @@ func Editor(v EditorView) templ.Component {
 				}
 			}
 			if v.Error != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<div class=\"bg-red-50 border border-red-200 text-red-800 p-3 rounded whitespace-pre-wrap break-all\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<div class=\"bg-red-900/40 border border-red-700 text-red-300 p-3 rounded whitespace-pre-wrap break-all\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var7 string
 				templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(v.Error)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/editor.templ`, Line: 32, Col: 113}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/editor.templ`, Line: 32, Col: 117}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 				if templ_7745c5c3_Err != nil {
@@ -130,12 +130,12 @@ func Editor(v EditorView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<section class=\"bg-white shadow rounded-lg p-4 space-y-3\"><div class=\"hidden md:grid grid-cols-12 gap-2 text-xs font-semibold text-gray-500 uppercase\"><div class=\"col-span-3\">Nombre</div><div class=\"col-span-2\">Prefijo</div><div class=\"col-span-5\">Target</div><div class=\"col-span-2\"></div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<section class=\"bg-gray-800 shadow rounded-lg p-4 space-y-3 border border-gray-700\"><div class=\"hidden md:grid grid-cols-12 gap-2 text-xs font-semibold text-gray-400 uppercase\"><div class=\"col-span-3\">Nombre</div><div class=\"col-span-2\">Prefijo</div><div class=\"col-span-5\">Target</div><div class=\"col-span-2\"></div></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if len(v.Routes) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p class=\"text-sm text-gray-500\">No hay rutas todavía. Agregá la primera abajo.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p class=\"text-sm text-gray-400\">No hay rutas todavía. Agregá la primera abajo.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -146,7 +146,7 @@ func Editor(v EditorView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</section><section class=\"bg-white shadow rounded-lg p-4 space-y-3\"><h2 class=\"text-lg font-semibold text-gray-800\">Nueva ruta</h2>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "</section><section class=\"bg-gray-800 shadow rounded-lg p-4 space-y-3 border border-gray-700\"><h2 class=\"text-lg font-semibold text-gray-200\">Nueva ruta</h2>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -154,7 +154,7 @@ func Editor(v EditorView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<p class=\"text-xs text-gray-500\">Ej: nombre <span class=\"font-mono\">buda</span>, prefijo <span class=\"font-mono\">/buda</span>, target <span class=\"font-mono\">https://www.buda.com/api/v2</span>.</p></section><details class=\"bg-white shadow rounded-lg p-4\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<p class=\"text-xs text-gray-400\">Ej: nombre <span class=\"font-mono\">buda</span>, prefijo <span class=\"font-mono\">/buda</span>, target <span class=\"font-mono\">https://www.buda.com/api/v2</span>.</p></section><details class=\"bg-gray-800 shadow rounded-lg p-4 border border-gray-700\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -164,20 +164,20 @@ func Editor(v EditorView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "><summary class=\"cursor-pointer text-sm font-semibold text-gray-700\">Avanzado: editar JSON completo</summary><form method=\"POST\" action=\"/dashboard/config\" class=\"space-y-4 mt-4\"><textarea name=\"content\" rows=\"20\" spellcheck=\"false\" class=\"w-full font-mono text-sm p-3 border rounded\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "><summary class=\"cursor-pointer text-sm font-semibold text-gray-300\">Avanzado: editar JSON completo</summary><form method=\"POST\" action=\"/dashboard/config\" class=\"space-y-4 mt-4\"><textarea name=\"content\" rows=\"20\" spellcheck=\"false\" class=\"w-full font-mono text-sm p-3 bg-gray-900 border border-gray-600 text-gray-200 rounded focus:border-blue-500 focus:ring-blue-500\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(v.Content)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/editor.templ`, Line: 59, Col: 122}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/editor.templ`, Line: 59, Col: 206}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</textarea> <button type=\"submit\" class=\"bg-gray-800 text-white px-4 py-2 rounded hover:bg-gray-900\">Guardar JSON y aplicar</button></form></details></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "</textarea> <button type=\"submit\" class=\"bg-gray-700 text-white px-4 py-2 rounded hover:bg-gray-600 transition\">Guardar JSON y aplicar</button></form></details></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -248,7 +248,7 @@ func routeForm(r RouteRow, isNew bool) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\" required placeholder=\"nombre\" pattern=\"[A-Za-z0-9_\\-]{1,64}\" title=\"Letras, números, - y _\" class=\"md:col-span-3 border rounded px-2 py-1 font-mono text-sm\"> <input name=\"base_prefix\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "\" required placeholder=\"nombre\" pattern=\"[A-Za-z0-9_\\-]{1,64}\" title=\"Letras, números, - y _\" class=\"md:col-span-3 bg-gray-900 border border-gray-600 text-gray-200 placeholder-gray-500 rounded px-2 py-1 font-mono text-sm focus:border-blue-500 focus:outline-none\"> <input name=\"base_prefix\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -261,7 +261,7 @@ func routeForm(r RouteRow, isNew bool) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "\" required placeholder=\"/prefijo\" pattern=\"/.+\" title=\"Debe empezar con /\" class=\"md:col-span-2 border rounded px-2 py-1 font-mono text-sm\"> <input name=\"target\" type=\"url\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "\" required placeholder=\"/prefijo\" pattern=\"/.+\" title=\"Debe empezar con /\" class=\"md:col-span-2 bg-gray-900 border border-gray-600 text-gray-200 placeholder-gray-500 rounded px-2 py-1 font-mono text-sm focus:border-blue-500 focus:outline-none\"> <input name=\"target\" type=\"url\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -274,17 +274,17 @@ func routeForm(r RouteRow, isNew bool) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\" required placeholder=\"https://api.ejemplo.com/v1\" class=\"md:col-span-5 border rounded px-2 py-1 font-mono text-sm\"><div class=\"md:col-span-2 flex gap-2\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "\" required placeholder=\"https://api.ejemplo.com/v1\" class=\"md:col-span-5 bg-gray-900 border border-gray-600 text-gray-200 placeholder-gray-500 rounded px-2 py-1 font-mono text-sm focus:border-blue-500 focus:outline-none\"><div class=\"md:col-span-2 flex gap-2\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if isNew {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<button type=\"submit\" class=\"bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700\">Agregar</button>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<button type=\"submit\" class=\"bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-500 transition\">Agregar</button>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<button type=\"submit\" class=\"bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700\">Guardar</button> <button type=\"submit\" formaction=\"/dashboard/config/routes/delete\" formnovalidate onclick=\"return confirm('¿Eliminar esta ruta?')\" class=\"bg-white border border-red-300 text-red-700 px-3 py-1 rounded text-sm hover:bg-red-50\">Eliminar</button>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 24, "<button type=\"submit\" class=\"bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-500 transition\">Guardar</button> <button type=\"submit\" formaction=\"/dashboard/config/routes/delete\" formnovalidate onclick=\"return confirm('¿Eliminar esta ruta?')\" class=\"bg-transparent border border-red-700 text-red-400 px-3 py-1 rounded text-sm hover:bg-red-900/40 transition\">Eliminar</button>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

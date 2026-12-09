@@ -6,10 +6,10 @@ templ Editor(v EditorView) {
 	@Layout("Golden Gate — Rutas") {
 		<div class="space-y-6">
 			<div class="flex items-center justify-between">
-				<a href="/dashboard" class="text-sm text-blue-600 hover:underline">← Volver al dashboard</a>
-				<h1 class="text-2xl font-bold text-gray-900">Rutas</h1>
+				<a href="/dashboard" class="text-sm text-blue-400 hover:underline">← Volver al dashboard</a>
+				<h1 class="text-2xl font-bold text-white">Rutas</h1>
 			</div>
-			<div class="bg-white shadow rounded-lg p-4 text-sm text-gray-700 space-y-2">
+			<div class="bg-gray-800 shadow rounded-lg p-4 text-sm text-gray-300 space-y-2 border border-gray-700">
 				<p>
 					Una ruta reenvía <span class="font-mono">/prefijo/lo-que-sea</span> a <span class="font-mono">target/lo-que-sea</span>.
 					Los cambios se aplican al guardar, sin redeploy.
@@ -17,7 +17,7 @@ templ Editor(v EditorView) {
 				<p>
 					Los clientes deben enviar el header <span class="font-mono font-semibold">{ v.TokenHeader }</span>.
 				</p>
-				<p class="text-xs text-gray-500">
+				<p class="text-xs text-gray-400">
 					{ fmt.Sprintf("%d rutas activas · guardadas en ", len(v.Routes)) }
 					<span class="font-mono break-all">{ v.Path }</span>
 				</p>
@@ -26,38 +26,38 @@ templ Editor(v EditorView) {
 				@passwordBanner()
 			}
 			if v.Success != "" {
-				<div class="bg-green-50 border border-green-200 text-green-800 p-3 rounded">{ v.Success }</div>
+				<div class="bg-green-900/40 border border-green-700 text-green-300 p-3 rounded">{ v.Success }</div>
 			}
 			if v.Error != "" {
-				<div class="bg-red-50 border border-red-200 text-red-800 p-3 rounded whitespace-pre-wrap break-all">{ v.Error }</div>
+				<div class="bg-red-900/40 border border-red-700 text-red-300 p-3 rounded whitespace-pre-wrap break-all">{ v.Error }</div>
 			}
-			<section class="bg-white shadow rounded-lg p-4 space-y-3">
-				<div class="hidden md:grid grid-cols-12 gap-2 text-xs font-semibold text-gray-500 uppercase">
+			<section class="bg-gray-800 shadow rounded-lg p-4 space-y-3 border border-gray-700">
+				<div class="hidden md:grid grid-cols-12 gap-2 text-xs font-semibold text-gray-400 uppercase">
 					<div class="col-span-3">Nombre</div>
 					<div class="col-span-2">Prefijo</div>
 					<div class="col-span-5">Target</div>
 					<div class="col-span-2"></div>
 				</div>
 				if len(v.Routes) == 0 {
-					<p class="text-sm text-gray-500">No hay rutas todavía. Agregá la primera abajo.</p>
+					<p class="text-sm text-gray-400">No hay rutas todavía. Agregá la primera abajo.</p>
 				}
 				for _, r := range v.Routes {
 					@routeForm(r, false)
 				}
 			</section>
-			<section class="bg-white shadow rounded-lg p-4 space-y-3">
-				<h2 class="text-lg font-semibold text-gray-800">Nueva ruta</h2>
+			<section class="bg-gray-800 shadow rounded-lg p-4 space-y-3 border border-gray-700">
+				<h2 class="text-lg font-semibold text-gray-200">Nueva ruta</h2>
 				@routeForm(v.Draft, true)
-				<p class="text-xs text-gray-500">
+				<p class="text-xs text-gray-400">
 					Ej: nombre <span class="font-mono">buda</span>, prefijo <span class="font-mono">/buda</span>,
 					target <span class="font-mono">https://www.buda.com/api/v2</span>.
 				</p>
 			</section>
-			<details class="bg-white shadow rounded-lg p-4" open?={ v.AdvancedOpen }>
-				<summary class="cursor-pointer text-sm font-semibold text-gray-700">Avanzado: editar JSON completo</summary>
+			<details class="bg-gray-800 shadow rounded-lg p-4 border border-gray-700" open?={ v.AdvancedOpen }>
+				<summary class="cursor-pointer text-sm font-semibold text-gray-300">Avanzado: editar JSON completo</summary>
 				<form method="POST" action="/dashboard/config" class="space-y-4 mt-4">
-					<textarea name="content" rows="20" spellcheck="false" class="w-full font-mono text-sm p-3 border rounded">{ v.Content }</textarea>
-					<button type="submit" class="bg-gray-800 text-white px-4 py-2 rounded hover:bg-gray-900">Guardar JSON y aplicar</button>
+					<textarea name="content" rows="20" spellcheck="false" class="w-full font-mono text-sm p-3 bg-gray-900 border border-gray-600 text-gray-200 rounded focus:border-blue-500 focus:ring-blue-500">{ v.Content }</textarea>
+					<button type="submit" class="bg-gray-700 text-white px-4 py-2 rounded hover:bg-gray-600 transition">Guardar JSON y aplicar</button>
 				</form>
 			</details>
 		</div>
@@ -69,15 +69,15 @@ templ routeForm(r RouteRow, isNew bool) {
 		if !isNew {
 			<input type="hidden" name="original_name" value={ r.key() }/>
 		}
-		<input name="name" value={ r.Name } required placeholder="nombre" pattern="[A-Za-z0-9_\-]{1,64}" title="Letras, números, - y _" class="md:col-span-3 border rounded px-2 py-1 font-mono text-sm"/>
-		<input name="base_prefix" value={ r.BasePrefix } required placeholder="/prefijo" pattern="/.+" title="Debe empezar con /" class="md:col-span-2 border rounded px-2 py-1 font-mono text-sm"/>
-		<input name="target" type="url" value={ r.Target } required placeholder="https://api.ejemplo.com/v1" class="md:col-span-5 border rounded px-2 py-1 font-mono text-sm"/>
+		<input name="name" value={ r.Name } required placeholder="nombre" pattern="[A-Za-z0-9_\-]{1,64}" title="Letras, números, - y _" class="md:col-span-3 bg-gray-900 border border-gray-600 text-gray-200 placeholder-gray-500 rounded px-2 py-1 font-mono text-sm focus:border-blue-500 focus:outline-none"/>
+		<input name="base_prefix" value={ r.BasePrefix } required placeholder="/prefijo" pattern="/.+" title="Debe empezar con /" class="md:col-span-2 bg-gray-900 border border-gray-600 text-gray-200 placeholder-gray-500 rounded px-2 py-1 font-mono text-sm focus:border-blue-500 focus:outline-none"/>
+		<input name="target" type="url" value={ r.Target } required placeholder="https://api.ejemplo.com/v1" class="md:col-span-5 bg-gray-900 border border-gray-600 text-gray-200 placeholder-gray-500 rounded px-2 py-1 font-mono text-sm focus:border-blue-500 focus:outline-none"/>
 		<div class="md:col-span-2 flex gap-2">
 			if isNew {
-				<button type="submit" class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">Agregar</button>
+				<button type="submit" class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-500 transition">Agregar</button>
 			} else {
-				<button type="submit" class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700">Guardar</button>
-				<button type="submit" formaction="/dashboard/config/routes/delete" formnovalidate onclick="return confirm('¿Eliminar esta ruta?')" class="bg-white border border-red-300 text-red-700 px-3 py-1 rounded text-sm hover:bg-red-50">Eliminar</button>
+				<button type="submit" class="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-500 transition">Guardar</button>
+				<button type="submit" formaction="/dashboard/config/routes/delete" formnovalidate onclick="return confirm('¿Eliminar esta ruta?')" class="bg-transparent border border-red-700 text-red-400 px-3 py-1 rounded text-sm hover:bg-red-900/40 transition">Eliminar</button>
 			}
 		</div>
 	</form>

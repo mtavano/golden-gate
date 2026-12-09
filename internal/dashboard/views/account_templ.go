@@ -43,12 +43,12 @@ func Account(v AccountView) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"space-y-6 max-w-xl mx-auto\"><div class=\"flex items-center justify-between\"><a href=\"/dashboard\" class=\"text-sm text-blue-600 hover:underline\">← Volver al dashboard</a><h1 class=\"text-2xl font-bold text-gray-900\">Cuenta</h1></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"space-y-6 max-w-xl mx-auto\"><div class=\"flex items-center justify-between\"><a href=\"/dashboard\" class=\"text-sm text-blue-400 hover:underline\">← Volver al dashboard</a><h1 class=\"text-2xl font-bold text-white\">Cuenta</h1></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if v.Changed {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"bg-green-50 border border-green-200 text-green-800 p-4 rounded space-y-2\"><p class=\"font-semibold\">Clave cambiada.</p><p class=\"text-sm\">Tu sesión sigue activa. Las sesiones abiertas en otros navegadores se cerraron.</p><a href=\"/dashboard\" class=\"inline-block text-sm text-blue-600 hover:underline\">Ir al dashboard</a></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"bg-green-900/40 border border-green-700 text-green-300 p-4 rounded space-y-2\"><p class=\"font-semibold\">Clave cambiada.</p><p class=\"text-sm\">Tu sesión sigue activa. Las sesiones abiertas en otros navegadores se cerraron.</p><a href=\"/dashboard\" class=\"inline-block text-sm text-blue-400 hover:underline\">Ir al dashboard</a></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -64,14 +64,14 @@ func Account(v AccountView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				if v.Error != "" {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"bg-red-50 border border-red-200 text-red-800 p-3 rounded\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"bg-red-900/40 border border-red-700 text-red-300 p-3 rounded\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var3 string
 					templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(v.Error)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/account.templ`, Line: 23, Col: 84}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/dashboard/views/account.templ`, Line: 23, Col: 88}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 					if templ_7745c5c3_Err != nil {
@@ -82,7 +82,7 @@ func Account(v AccountView) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, " <form method=\"POST\" action=\"/dashboard/account\" class=\"bg-white shadow rounded-lg p-5 space-y-4\"><div class=\"text-sm text-gray-700\">Usuario: <span class=\"font-mono font-semibold\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, " <form method=\"POST\" action=\"/dashboard/account\" class=\"bg-gray-800 shadow rounded-lg p-5 border border-gray-700 space-y-4\"><div class=\"text-sm text-gray-300\">Usuario: <span class=\"font-mono font-semibold\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -95,7 +95,7 @@ func Account(v AccountView) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</span></div><label class=\"block space-y-1\"><span class=\"text-sm font-medium text-gray-700\">Clave actual</span> <input type=\"password\" name=\"current\" required autocomplete=\"current-password\" class=\"w-full border rounded px-3 py-2\"></label> <label class=\"block space-y-1\"><span class=\"text-sm font-medium text-gray-700\">Clave nueva</span> <input type=\"password\" name=\"new\" required minlength=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</span></div><label class=\"block space-y-1\"><span class=\"text-sm font-medium text-gray-300\">Clave actual</span> <input type=\"password\" name=\"current\" required autocomplete=\"current-password\" class=\"w-full bg-gray-900 border border-gray-600 text-gray-200 rounded px-3 py-2 focus:border-blue-500 focus:outline-none\"></label> <label class=\"block space-y-1\"><span class=\"text-sm font-medium text-gray-300\">Clave nueva</span> <input type=\"password\" name=\"new\" required minlength=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -108,7 +108,7 @@ func Account(v AccountView) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\" maxlength=\"72\" autocomplete=\"new-password\" class=\"w-full border rounded px-3 py-2\"> <span class=\"text-xs text-gray-500\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "\" maxlength=\"72\" autocomplete=\"new-password\" class=\"w-full bg-gray-900 border border-gray-600 text-gray-200 rounded px-3 py-2 focus:border-blue-500 focus:outline-none\"> <span class=\"text-xs text-gray-400\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -121,7 +121,7 @@ func Account(v AccountView) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</span></label> <label class=\"block space-y-1\"><span class=\"text-sm font-medium text-gray-700\">Repetir clave nueva</span> <input type=\"password\" name=\"confirm\" required minlength=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "</span></label> <label class=\"block space-y-1\"><span class=\"text-sm font-medium text-gray-300\">Repetir clave nueva</span> <input type=\"password\" name=\"confirm\" required minlength=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -134,7 +134,7 @@ func Account(v AccountView) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\" maxlength=\"72\" autocomplete=\"new-password\" class=\"w-full border rounded px-3 py-2\"></label> <button type=\"submit\" class=\"bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700\">Cambiar clave</button></form>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\" maxlength=\"72\" autocomplete=\"new-password\" class=\"w-full bg-gray-900 border border-gray-600 text-gray-200 rounded px-3 py-2 focus:border-blue-500 focus:outline-none\"></label> <button type=\"submit\" class=\"bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-500 transition\">Cambiar clave</button></form>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -175,7 +175,7 @@ func bootstrapPasswordNotice(source string) templ.Component {
 			templ_7745c5c3_Var8 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<div class=\"bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded text-sm\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "<div class=\"bg-yellow-900/40 border border-yellow-700 text-yellow-300 p-3 rounded text-sm\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -220,7 +220,7 @@ func passwordBanner() templ.Component {
 			templ_7745c5c3_Var9 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<a href=\"/dashboard/account\" class=\"block bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded text-sm hover:bg-amber-100\">⚠ Estás usando la clave inicial del panel. <span class=\"underline\">Cámbiala aquí</span>.</a>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<a href=\"/dashboard/account\" class=\"block bg-yellow-900/40 border border-yellow-700 text-yellow-300 p-3 rounded text-sm hover:bg-yellow-900/60\">⚠ Estás usando la clave inicial del panel. <span class=\"underline\">Cámbiala aquí</span>.</a>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
