@@ -5,43 +5,60 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/fsnotify/fsnotify"
 	"go.uber.org/zap"
 )
 
-// Manager owns the live service configuration. It watches the source file for
-// changes and atomically swaps a validated snapshot in front of readers.
-// Subscribers are notified after every successful reload.
+// DefaultPollInterval is how often Watch re-reads the store to pick up
+// changes saved by other replicas.
+const DefaultPollInterval = 10 * time.Second
+
+// Manager owns the live route configuration. Routes are persisted in a Store
+// (the database) and a validated snapshot is kept in memory for the proxy.
+// Subscribers are notified after every change.
 type Manager struct {
-	path    string
-	logger  *zap.Logger
+	store  Store
+	logger *zap.Logger
+
 	current atomic.Pointer[Config]
 
 	mu          sync.Mutex
 	subscribers []func(*Config)
 
-	// writeMu serializes every snapshot change (UI saves and file reloads)
+	// writeMu serializes every snapshot change (dashboard saves and polls)
 	// so subscribers always see changes in order.
 	writeMu sync.Mutex
 }
 
-// NewManager loads the config from path (bootstrapping the embedded default
-// if missing) and returns a Manager seeded with that snapshot.
-func NewManager(path string, logger *zap.Logger) (*Manager, error) {
-	cfg, err := LoadConfig(path)
+// NewManager loads the routes from store. On an empty store (first boot) it
+// seeds them from the service.json at seedPath, or the embedded default,
+// and saves them so every later boot reads from the store.
+func NewManager(store Store, seedPath string, logger *zap.Logger) (*Manager, error) {
+	services, found, err := store.Load()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("loading routes: %w", err)
 	}
-	m := &Manager{
-		path:   path,
-		logger: logger,
+	if !found {
+		seed, source, err := LoadSeed(seedPath)
+		if err != nil {
+			return nil, fmt.Errorf("seeding routes: %w", err)
+		}
+		if err := store.Save(seed); err != nil {
+			return nil, fmt.Errorf("saving seeded routes: %w", err)
+		}
+		logger.Info("routes seeded into the database", zap.String("source", source), zap.Int("services", len(seed)))
+		services = seed
 	}
+
+	cfg := &Config{Services: services}
+	if err := Validate(cfg); err != nil {
+		return nil, fmt.Errorf("stored routes are invalid: %w", err)
+	}
+
+	m := &Manager{store: store, logger: logger}
 	m.current.Store(cfg)
 	return m, nil
 }
@@ -52,99 +69,21 @@ func (m *Manager) Current() *Config {
 	return m.current.Load()
 }
 
-// Subscribe registers a callback invoked after every successful reload. The
-// callback runs on the watcher goroutine and must not block long. Subscribers
-// added after Watch starts also fire on subsequent reloads.
+// Location names where routes are stored, for the UI.
+func (m *Manager) Location() string { return m.store.Describe() }
+
+// Subscribe registers a callback invoked after every change. The callback
+// must not block long. It fires once immediately with the current snapshot.
 func (m *Manager) Subscribe(fn func(*Config)) {
 	m.mu.Lock()
 	m.subscribers = append(m.subscribers, fn)
 	m.mu.Unlock()
-	// Fire once with the current snapshot so the subscriber initializes its
-	// own derived state without a duplicate code path in callers.
 	fn(m.Current())
 }
 
-// Watch blocks until ctx is cancelled, watching the directory that contains
-// the config file. Atomic editor saves (rename) and direct writes both
-// trigger a debounced reload.
-func (m *Manager) Watch(ctx context.Context) error {
-	watcher, err := fsnotify.NewWatcher()
-	if err != nil {
-		return err
-	}
-	defer watcher.Close()
-
-	dir := filepath.Dir(m.path)
-	base := filepath.Base(m.path)
-	if err := watcher.Add(dir); err != nil {
-		return err
-	}
-
-	m.logger.Info("config watcher started",
-		zap.String("path", m.path),
-		zap.String("watch_dir", dir),
-	)
-
-	var (
-		debounce  *time.Timer
-		debounceM sync.Mutex
-	)
-	trigger := func() {
-		debounceM.Lock()
-		if debounce != nil {
-			debounce.Stop()
-		}
-		debounce = time.AfterFunc(300*time.Millisecond, m.reload)
-		debounceM.Unlock()
-	}
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case ev, ok := <-watcher.Events:
-			if !ok {
-				return nil
-			}
-			if filepath.Base(ev.Name) != base {
-				continue
-			}
-			if ev.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename|fsnotify.Remove) != 0 {
-				trigger()
-			}
-		case err, ok := <-watcher.Errors:
-			if !ok {
-				return nil
-			}
-			m.logger.Warn("config watcher error", zap.Error(err))
-		}
-	}
-}
-
-// reload re-reads the config file, validates it, and swaps the snapshot. On
-// failure the previous snapshot is kept and the error is logged — the app
-// keeps serving with the last-known-good config.
-func (m *Manager) reload() {
-	m.writeMu.Lock()
-	defer m.writeMu.Unlock()
-
-	cfg, err := LoadConfig(m.path)
-	if err != nil {
-		m.logger.Error("config reload failed; keeping previous snapshot",
-			zap.String("path", m.path),
-			zap.Error(err),
-		)
-		return
-	}
-	m.apply(cfg)
-}
-
-// Path returns the file backing the configuration.
-func (m *Manager) Path() string { return m.path }
-
-// Update applies fn to a copy of the current services, validates the result,
-// writes it atomically to disk and makes it live immediately. If any step
-// fails nothing changes. Concurrent calls are serialized, so read-modify-write
+// Update applies fn to a copy of the current routes, validates the result,
+// saves it to the store and makes it live immediately. If any step fails
+// nothing changes. Concurrent calls are serialized, so read-modify-write
 // edits from the dashboard never lose each other's changes.
 func (m *Manager) Update(fn func(services map[string]ServiceConfig) error) error {
 	m.writeMu.Lock()
@@ -162,23 +101,60 @@ func (m *Manager) Update(fn func(services map[string]ServiceConfig) error) error
 	if err := Validate(cfg); err != nil {
 		return err
 	}
-
-	data, err := json.MarshalIndent(next, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := writeFileAtomic(m.path, append(data, '\n')); err != nil {
-		return fmt.Errorf("saving %s: %w", m.path, err)
+	if err := m.store.Save(next); err != nil {
+		return fmt.Errorf("saving routes: %w", err)
 	}
 
 	m.apply(cfg)
 	return nil
 }
 
+// Watch re-reads the store every interval until ctx is cancelled, applying
+// changes saved by another replica. Within one instance, Update already
+// applies changes immediately.
+func (m *Manager) Watch(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = DefaultPollInterval
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			m.refresh()
+		}
+	}
+}
+
+// refresh applies the stored routes if they differ from the live snapshot.
+func (m *Manager) refresh() {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+
+	services, found, err := m.store.Load()
+	if err != nil || !found {
+		if err != nil {
+			m.logger.Warn("routes refresh failed; keeping current snapshot", zap.Error(err))
+		}
+		return
+	}
+	if sameServices(services, m.Current().Services) {
+		return
+	}
+	cfg := &Config{Services: services}
+	if err := Validate(cfg); err != nil {
+		m.logger.Error("stored routes are invalid; keeping current snapshot", zap.Error(err))
+		return
+	}
+	m.apply(cfg)
+}
+
 // apply swaps the snapshot and notifies subscribers. Callers hold writeMu.
 func (m *Manager) apply(cfg *Config) {
 	old := m.current.Swap(cfg)
-	m.logger.Info("config applied",
+	m.logger.Info("routes applied",
 		zap.Int("previous_services", countServices(old)),
 		zap.Int("new_services", len(cfg.Services)),
 	)
@@ -191,26 +167,10 @@ func (m *Manager) apply(cfg *Config) {
 	}
 }
 
-// writeFileAtomic writes data to a temp file in the same directory and
-// renames it over path, so readers never see a half-written file.
-func writeFileAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".service.json.tmp.*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+func sameServices(a, b map[string]ServiceConfig) bool {
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return string(ja) == string(jb)
 }
 
 func countServices(c *Config) int {

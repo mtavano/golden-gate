@@ -33,3 +33,25 @@ func TestApplyPlatformDefaults(t *testing.T) {
 		}
 	})
 }
+
+func TestEphemeralStorageWarning(t *testing.T) {
+	railway := map[string]string{"RAILWAY_ENVIRONMENT_NAME": "production"}
+	cases := []struct {
+		name string
+		conf Config
+		env  map[string]string
+		warn bool
+	}{
+		{"local sqlite", Config{}, nil, false},
+		{"railway sqlite no volume", Config{}, railway, true},
+		{"railway sqlite with volume", Config{}, map[string]string{"RAILWAY_ENVIRONMENT_NAME": "production", "RAILWAY_VOLUME_MOUNT_PATH": "/data"}, false},
+		{"railway postgres", Config{DatabaseURL: "postgres://x"}, railway, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.conf.EphemeralStorageWarning(env(tc.env)) != ""; got != tc.warn {
+				t.Fatalf("warn = %v, want %v", got, tc.warn)
+			}
+		})
+	}
+}

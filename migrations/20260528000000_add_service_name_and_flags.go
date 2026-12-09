@@ -14,9 +14,12 @@ func init() {
 func upAddServiceNameAndFlags(ctx context.Context, tx *sql.Tx) error {
 	stmts := []string{
 		`ALTER TABLE request_logs ADD COLUMN service_name TEXT`,
-		`ALTER TABLE request_logs ADD COLUMN duration_ms INTEGER`,
-		`ALTER TABLE request_logs ADD COLUMN request_body_truncated INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE request_logs ADD COLUMN response_body_truncated INTEGER NOT NULL DEFAULT 0`,
+		pick(`ALTER TABLE request_logs ADD COLUMN duration_ms INTEGER`,
+			`ALTER TABLE request_logs ADD COLUMN duration_ms BIGINT`),
+		pick(`ALTER TABLE request_logs ADD COLUMN request_body_truncated INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE request_logs ADD COLUMN request_body_truncated BOOLEAN NOT NULL DEFAULT FALSE`),
+		pick(`ALTER TABLE request_logs ADD COLUMN response_body_truncated INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE request_logs ADD COLUMN response_body_truncated BOOLEAN NOT NULL DEFAULT FALSE`),
 		`CREATE INDEX idx_request_logs_service_timestamp ON request_logs(service_name, timestamp DESC)`,
 	}
 

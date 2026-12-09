@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-templ Dashboard(cards []ServiceCard, loc *time.Location, bootstrapPassword bool) {
+templ Dashboard(cards []ServiceCard, loc *time.Location, bootstrapPassword bool, storageWarning string) {
 	@Layout("Golden Gate — Dashboard") {
 		<div class="space-y-8">
 			<header class="flex items-baseline justify-between">
@@ -19,6 +19,9 @@ templ Dashboard(cards []ServiceCard, loc *time.Location, bootstrapPassword bool)
 					@logoutButton()
 				</div>
 			</header>
+			if storageWarning != "" {
+				@storageBanner(storageWarning)
+			}
 			if bootstrapPassword {
 				@passwordBanner()
 			}

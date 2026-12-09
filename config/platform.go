@@ -30,3 +30,15 @@ func OnRailway(lookup func(string) (string, bool)) bool {
 	_, ok := lookup("RAILWAY_ENVIRONMENT_NAME")
 	return ok
 }
+
+// EphemeralStorageWarning returns a message when data would be lost on the
+// next deploy: running on Railway with SQLite and no volume. Empty otherwise.
+func (c *Config) EphemeralStorageWarning(lookup func(string) (string, bool)) string {
+	if c.DatabaseURL != "" || !OnRailway(lookup) {
+		return ""
+	}
+	if mount, ok := lookup("RAILWAY_VOLUME_MOUNT_PATH"); ok && mount != "" {
+		return ""
+	}
+	return "Almacenamiento efímero: rutas, clave e historial se borran en cada deploy. Agrega Postgres en Railway y define DATABASE_URL=${{Postgres.DATABASE_URL}}."
+}

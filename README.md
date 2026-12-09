@@ -34,7 +34,8 @@ Sirve para dos cosas:
 ![Headers redactados en el registro](docs/screenshots/redaccion.png)
 
 ### Registro de requests
-- Guarda en SQLite el servicio, método, URL, headers, query, body, status, headers y body de la respuesta, y la duración en ms.
+- Guarda en la base de datos el servicio, método, URL, headers, query, body, status, headers y body de la respuesta, y la duración en ms.
+- **Base de datos**: PostgreSQL si está definida `DATABASE_URL` (producción), o SQLite en un archivo local (desarrollo). Todo vive en la base: historial, rutas, clave del panel y sesiones.
 - Corta los bodies sobre `MAX_BODY_BYTES` (1 MiB por defecto) y los marca como truncados.
 - Las migraciones vienen dentro del binario y corren solas al arrancar.
 
@@ -48,7 +49,7 @@ Sirve para dos cosas:
 - En `/dashboard/config` se agregan, editan, renombran y eliminan rutas con formularios.
 - Cada cambio se valida (prefijos duplicados o reservados, nombres repetidos, targets inválidos), se guarda de forma atómica y **queda activo al instante**, sin reiniciar ni redeployar.
 - Una sección "Avanzado" permite editar el JSON completo.
-- Si alguien edita `service.json` a mano, el gateway también lo recarga en caliente. Si el archivo queda inválido, sigue sirviendo con la última configuración buena.
+- Las rutas se guardan en la base de datos, así que sobreviven a los redeploys. Con varias réplicas, cada una toma los cambios de las demás en menos de 10 s.
 
 ![Gestor de rutas](docs/screenshots/rutas.png)
 
@@ -93,18 +94,18 @@ Respuestas del gateway:
 | `EDITOR_PASS` | _(vacío)_ | Clave inicial del dashboard. Deja de usarse en cuanto se cambia la clave desde el panel. Si está vacía y no hay clave guardada, se genera una aleatoria y se imprime en el log al arrancar. |
 | `SESSION_TTL` | `168h` | Duración de la sesión del panel (duración de Go). |
 | `ADMIN_PASSWORD_RESET` | `false` | Recuperación: si es `true`, borra la clave guardada al arrancar y vuelve a `EDITOR_PASS`. Quitarla después de entrar. |
-| `CONFIG_PATH` | `./configs/service.json` | Archivo de rutas. En Railway con volumen, por defecto `<volumen>/service.json`. |
-| `DB_PATH` | `./data/golden_gate.db` | Base SQLite. En Railway con volumen, por defecto `<volumen>/golden_gate.db`. |
-| `DB_DRIVER` | `sqlite` | Driver de base de datos (solo `sqlite`). |
+| `DATABASE_URL` | _(vacío)_ | **Producción.** URL de PostgreSQL (en Railway: `${{Postgres.DATABASE_URL}}`). Si está vacía se usa SQLite en `DB_PATH`. |
+| `DB_PATH` | `./data/golden_gate.db` | Archivo SQLite, solo sin `DATABASE_URL`. En Railway con volumen, por defecto `<volumen>/golden_gate.db`. |
+| `CONFIG_PATH` | `./configs/service.json` | Rutas iniciales: se cargan **solo la primera vez**, cuando la base no tiene rutas. Si el archivo no existe, se usan las de ejemplo del binario. |
 | `PORT` | `8080` | Puerto HTTP. |
 | `UPSTREAM_TIMEOUT` | `30s` | Espera máxima por la respuesta del upstream (duración de Go: `10s`, `1m`). No limita el body, así que el streaming sigue funcionando. |
 | `MAX_BODY_BYTES` | `1048576` | Bytes máximos que se guardan por body. El resto se reenvía igual, pero no se guarda. |
 | `TIME_ZONE` | `America/Santiago` | Zona horaria del dashboard. Las fechas se guardan en UTC. |
 | `ENVIRONMENT` | `development` | Reservada para uso futuro. |
 
-### Archivo de rutas (`service.json`)
+### Rutas
 
-Normalmente se administra desde el panel, pero el formato es:
+Las rutas viven en la base de datos y se administran desde el panel ("⚙ Rutas", o "Avanzado" para editar el JSON completo). El archivo `CONFIG_PATH` solo se lee la primera vez, para cargar las rutas iniciales. El formato es:
 
 ```json
 {
@@ -150,25 +151,29 @@ Para revisar el plan localmente: `railpack info .` (CLI: `go install github.com/
 ### Pasos (una sola vez)
 
 1. **Crear el servicio**: New Project → Deploy from GitHub repo → este repo, en la rama que corresponda (`staging` o `main`). Railway usa Railpack automáticamente.
-2. **Agregar un volumen** al servicio con mount path **`/data`** (⌘K → "Volume", o clic derecho en el canvas). La app lo detecta por `RAILWAY_VOLUME_MOUNT_PATH` y guarda ahí la base y las rutas; no hace falta definir `DB_PATH` ni `CONFIG_PATH`. Sin volumen, la app avisa en el log y todo se pierde en cada deploy.
+2. **Agregar Postgres**: en el proyecto, + New → Database → PostgreSQL. Ahí se guardan rutas, clave, sesiones e historial, y sobreviven a cualquier redeploy del gateway.
 3. **Variables** (Variables → Raw Editor):
    ```
+   DATABASE_URL=${{Postgres.DATABASE_URL}}
    GATEWAY_TOKEN=<openssl rand -hex 32>
    EDITOR_PASS=<clave inicial>
    ```
+   `${{Postgres.DATABASE_URL}}` es una referencia: Railway la reemplaza por la URL interna de la base. Si el servicio de base no se llama `Postgres`, usa su nombre.
    Si omites `EDITOR_PASS`, busca en los logs del deploy la línea `dashboard password generated`.
 4. **Healthcheck**: Settings → Deploy → Healthcheck Path = **`/healthz`**. Responde 200 si la base está accesible y no requiere token.
 5. **Dominio**: Settings → Networking → Generate Domain. La app escucha en `PORT` (Railway la define; si no, 8080). Si Railway pide el puerto del dominio, usa el que aparece en los logs (`starting server`).
 6. Entra a `https://<dominio>/dashboard/login`, **cambia la clave** desde "🔑 Cuenta" y configura las rutas en "⚙ Rutas".
 
-En el primer arranque, si `service.json` no existe en el volumen, se crea con las rutas de ejemplo de `internal/config/default_service.json`. Después se administran solo desde el panel.
+En el primer arranque, con la base vacía, las rutas se cargan desde `CONFIG_PATH` o, si no existe, desde las de ejemplo de `internal/config/default_service.json`. Después se administran solo desde el panel.
+
+**Sin `DATABASE_URL` y sin volumen, todo se borra en cada deploy.** En ese caso el panel muestra un aviso rojo y el log un warning. Como alternativa a Postgres, sirve un volumen montado en `/data`: la app lo detecta y guarda ahí su archivo SQLite, pero queda limitada a una réplica.
 
 ### Qué tener en cuenta
 
-- **Una réplica**: Railway no permite réplicas con volumen. Cada redeploy tiene unos segundos de corte, porque el volumen no se puede montar en dos deploys a la vez. La app termina ordenadamente: con SIGTERM deja de aceptar conexiones y espera hasta 20 s a que terminen los requests en curso.
-- **Sin `railway.json`**: Railway deprecó "Config as Code". Los servicios nuevos no pueden usarlo y deja de leerse el 2027-01-01. Volumen, variables y healthcheck se configuran en el dashboard (pasos de arriba).
+- **Redeploys**: la app termina ordenadamente: con SIGTERM deja de aceptar conexiones y espera hasta 20 s a que terminen los requests en curso. Con Postgres no hay volumen que montar, así que los deploys no cortan el servicio y se pueden usar réplicas.
+- **Sin `railway.json`**: Railway deprecó "Config as Code". Los servicios nuevos no pueden usarlo y deja de leerse el 2027-01-01. Base, variables y healthcheck se configuran en el dashboard (pasos de arriba).
 - **HTTPS**: Railway termina TLS y envía `X-Forwarded-Proto: https`, así que la cookie de sesión sale con `Secure`.
-- **Tamaño del volumen**: el historial no se borra solo. Vigila el uso en la pestaña del volumen (Hobby: 5 GB).
+- **Tamaño de la base**: el historial no se borra solo. Vigila el uso del servicio Postgres en Railway.
 
 ### Otras plataformas
 
@@ -192,7 +197,11 @@ Comandos útiles:
 
 ```sh
 make generate      # regenera las vistas templ
-go test -race ./...
+go test -race ./...  # SQLite; los tests de Postgres se saltan
+
+# Tests también contra Postgres (cada test usa un schema aislado):
+docker run -d --name gg-pg -e POSTGRES_PASSWORD=pg -p 55432:5432 postgres:16-alpine
+TEST_DATABASE_URL=postgres://postgres:pg@localhost:55432/postgres go test ./...
 make docker-build && make docker-run
 ```
 
@@ -202,11 +211,11 @@ make docker-build && make docker-run
 cmd/golden-gate/         arranque, rutas HTTP, healthcheck y apagado ordenado
 config/                  variables de entorno y defaults de Railway
 internal/proxy/          dispatcher por prefijo, reverse proxy, captura y redacción
-internal/config/         carga, validación, guardado y recarga en caliente de service.json
+internal/config/         rutas: validación, guardado en la base y sincronización entre réplicas
 internal/auth/           clave del panel (bcrypt, generación, reseteo) y sesiones
 internal/middleware/     token del gateway y protección CSRF
 internal/dashboard/      handlers y vistas templ del panel
-internal/storage/        SQLite y queries
+internal/storage/        conexión (PostgreSQL o SQLite), queries y helpers de test
 migrations/              migraciones goose (embebidas en el binario)
 railpack.json            build en Railway
 docker/Dockerfile        build con Docker
