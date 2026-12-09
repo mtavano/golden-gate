@@ -80,6 +80,8 @@ Respuestas del gateway:
 | 502 | El upstream no respondió, o no respondió dentro de `UPSTREAM_TIMEOUT`. |
 | 503 | `GATEWAY_TOKEN` no está configurado en el servidor. |
 
+`GET /healthz` responde `ok` sin token (healthcheck de la plataforma).
+
 ## Configuración
 
 ### Variables de entorno
@@ -91,8 +93,8 @@ Respuestas del gateway:
 | `EDITOR_PASS` | _(vacío)_ | Clave inicial del dashboard. Deja de usarse en cuanto se cambia la clave desde el panel. Si está vacía y no hay clave guardada, se genera una aleatoria y se imprime en el log al arrancar. |
 | `SESSION_TTL` | `168h` | Duración de la sesión del panel (duración de Go). |
 | `ADMIN_PASSWORD_RESET` | `false` | Recuperación: si es `true`, borra la clave guardada al arrancar y vuelve a `EDITOR_PASS`. Quitarla después de entrar. |
-| `CONFIG_PATH` | `./configs/service.json` | Archivo de rutas. En producción debe estar en un volumen persistente (`/data/service.json`). |
-| `DB_PATH` | `./data/golden_gate.db` | Base SQLite. En producción, en el volumen (`/data/golden_gate.db`). |
+| `CONFIG_PATH` | `./configs/service.json` | Archivo de rutas. En Railway con volumen, por defecto `<volumen>/service.json`. |
+| `DB_PATH` | `./data/golden_gate.db` | Base SQLite. En Railway con volumen, por defecto `<volumen>/golden_gate.db`. |
 | `DB_DRIVER` | `sqlite` | Driver de base de datos (solo `sqlite`). |
 | `PORT` | `8080` | Puerto HTTP. |
 | `UPSTREAM_TIMEOUT` | `30s` | Espera máxima por la respuesta del upstream (duración de Go: `10s`, `1m`). No limita el body, así que el streaming sigue funcionando. |
@@ -115,7 +117,7 @@ Normalmente se administra desde el panel, pero el formato es:
 
 Reglas:
 - El nombre solo puede tener letras, números, `-` y `_`.
-- El prefijo empieza con `/`, no puede ser `/` ni empezar con `/dashboard`, y no puede repetirse.
+- El prefijo empieza con `/`, no puede ser `/`, empezar con `/dashboard` ni ser `/healthz`, y no puede repetirse.
 - El target debe ser una URL `http` o `https` con host.
 
 Si el archivo no existe al arrancar, el gateway lo crea con una configuración de ejemplo.
@@ -132,19 +134,46 @@ La clave activa se decide en este orden:
 
 **Si olvidas la clave:** despliega con `ADMIN_PASSWORD_RESET=true`, entra con `EDITOR_PASS`, cambia la clave y quita la variable.
 
-## Despliegue (Railway, Coolify, Docker)
+## Despliegue en Railway
 
-1. Monta un **volumen persistente en `/data`**. Sin volumen, las rutas creadas desde el panel, la clave y el historial se pierden en cada deploy.
-2. Define las variables:
+El repo está listo para Railway con **Railpack**, el builder por defecto de Railway. `railpack.json` fija el proveedor Go y agrega `ca-certificates` a la imagen. Railpack detecta solo el resto:
+
+| | |
+|---|---|
+| Go | 1.23.4 (de `go.mod`) |
+| Build | `go build -ldflags="-w -s" -o out ./cmd/golden-gate` con `CGO_ENABLED=0` (SQLite es Go puro) |
+| Arranque | `./out` |
+| Imagen | `railpack-runtime`, corre como root, ~140 MB |
+
+Para revisar el plan localmente: `railpack info .` (CLI: `go install github.com/railwayapp/railpack/cmd/cli@latest`).
+
+### Pasos (una sola vez)
+
+1. **Crear el servicio**: New Project → Deploy from GitHub repo → este repo, en la rama que corresponda (`staging` o `main`). Railway usa Railpack automáticamente.
+2. **Agregar un volumen** al servicio con mount path **`/data`** (⌘K → "Volume", o clic derecho en el canvas). La app lo detecta por `RAILWAY_VOLUME_MOUNT_PATH` y guarda ahí la base y las rutas; no hace falta definir `DB_PATH` ni `CONFIG_PATH`. Sin volumen, la app avisa en el log y todo se pierde en cada deploy.
+3. **Variables** (Variables → Raw Editor):
    ```
    GATEWAY_TOKEN=<openssl rand -hex 32>
    EDITOR_PASS=<clave inicial>
-   DB_PATH=/data/golden_gate.db
-   CONFIG_PATH=/data/service.json
    ```
-3. Entra a `/dashboard`, cambia la clave y configura las rutas.
+   Si omites `EDITOR_PASS`, busca en los logs del deploy la línea `dashboard password generated`.
+4. **Healthcheck**: Settings → Deploy → Healthcheck Path = **`/healthz`**. Responde 200 si la base está accesible y no requiere token.
+5. **Dominio**: Settings → Networking → Generate Domain. La app escucha en `PORT` (Railway la define; si no, 8080). Si Railway pide el puerto del dominio, usa el que aparece en los logs (`starting server`).
+6. Entra a `https://<dominio>/dashboard/login`, **cambia la clave** desde "🔑 Cuenta" y configura las rutas en "⚙ Rutas".
 
-> Con nixpacks (Railway/Coolify), las instrucciones `ENV` del Dockerfile no se aplican: las variables hay que definirlas en la plataforma.
+En el primer arranque, si `service.json` no existe en el volumen, se crea con las rutas de ejemplo de `internal/config/default_service.json`. Después se administran solo desde el panel.
+
+### Qué tener en cuenta
+
+- **Una réplica**: Railway no permite réplicas con volumen. Cada redeploy tiene unos segundos de corte, porque el volumen no se puede montar en dos deploys a la vez. La app termina ordenadamente: con SIGTERM deja de aceptar conexiones y espera hasta 20 s a que terminen los requests en curso.
+- **Sin `railway.json`**: Railway deprecó "Config as Code". Los servicios nuevos no pueden usarlo y deja de leerse el 2027-01-01. Volumen, variables y healthcheck se configuran en el dashboard (pasos de arriba).
+- **HTTPS**: Railway termina TLS y envía `X-Forwarded-Proto: https`, así que la cookie de sesión sale con `Secure`.
+- **Tamaño del volumen**: el historial no se borra solo. Vigila el uso en la pestaña del volumen (Hobby: 5 GB).
+
+### Otras plataformas
+
+- **Docker**: `make docker-build && make docker-run` (usa `docker/Dockerfile`). El Dockerfile está en `docker/` y no en la raíz, porque si Railway encuentra un `Dockerfile` en la raíz lo usa en vez de Railpack.
+- **Coolify (nixpacks)**: `nixpacks.toml` compila para `linux/arm64`. Las variables se definen en la plataforma, porque el `ENV` del Dockerfile no aplica.
 
 ## Desarrollo local
 
@@ -170,8 +199,8 @@ make docker-build && make docker-run
 ## Estructura
 
 ```
-cmd/main.go              arranque, rutas HTTP y wiring
-config/                  variables de entorno
+cmd/golden-gate/         arranque, rutas HTTP, healthcheck y apagado ordenado
+config/                  variables de entorno y defaults de Railway
 internal/proxy/          dispatcher por prefijo, reverse proxy, captura y redacción
 internal/config/         carga, validación, guardado y recarga en caliente de service.json
 internal/auth/           clave del panel (bcrypt, generación, reseteo) y sesiones
@@ -179,4 +208,6 @@ internal/middleware/     token del gateway y protección CSRF
 internal/dashboard/      handlers y vistas templ del panel
 internal/storage/        SQLite y queries
 migrations/              migraciones goose (embebidas en el binario)
+railpack.json            build en Railway
+docker/Dockerfile        build con Docker
 ```

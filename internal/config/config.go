@@ -77,6 +77,8 @@ func Validate(cfg *Config) error {
 			errs = append(errs, fmt.Sprintf("%s: base_prefix '/' would shadow the dashboard", name))
 		} else if strings.HasPrefix(sc.BasePrefix, "/dashboard") {
 			errs = append(errs, fmt.Sprintf("%s: base_prefix %q is reserved (collides with /dashboard)", name, sc.BasePrefix))
+		} else if sc.BasePrefix == "/healthz" || strings.HasPrefix(sc.BasePrefix, "/healthz/") {
+			errs = append(errs, fmt.Sprintf("%s: base_prefix %q is reserved (collides with /healthz)", name, sc.BasePrefix))
 		} else if other, ok := seenPrefix[sc.BasePrefix]; ok {
 			errs = append(errs, fmt.Sprintf("%s: base_prefix %q is already used by %s", name, sc.BasePrefix, other))
 		} else {

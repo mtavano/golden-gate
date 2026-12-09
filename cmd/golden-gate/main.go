@@ -9,6 +9,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
+	// Embed the timezone database: the runtime image may not ship tzdata and
+	// the dashboard needs TIME_ZONE (America/Santiago by default).
+	_ "time/tzdata"
 
 	"github.com/gorilla/mux"
 	"github.com/kelseyhightower/envconfig"
@@ -32,6 +36,13 @@ func main() {
 
 	logger, _ := zap.NewProduction()
 	defer logger.Sync()
+
+	for _, note := range conf.ApplyPlatformDefaults(os.LookupEnv) {
+		logger.Info(note)
+	}
+	if config.OnRailway(os.LookupEnv) && os.Getenv("RAILWAY_VOLUME_MOUNT_PATH") == "" {
+		logger.Warn("running on Railway without a volume: routes, password and request history are lost on every deploy; attach a volume at /data")
+	}
 
 	if err := os.MkdirAll(filepath.Dir(conf.DBPath), 0o755); err != nil {
 		log.Fatalf("Error creating data directory: %v", err)
@@ -71,6 +82,8 @@ func main() {
 	}
 
 	r := mux.NewRouter()
+	// Unauthenticated liveness probe for the platform healthcheck.
+	r.HandleFunc("/healthz", healthHandler(db)).Methods(http.MethodGet, http.MethodHead)
 	r.Handle("/dashboard/login", dashboardHandler.LoginGetHandler()).Methods(http.MethodGet)
 	r.Handle("/dashboard/login", middleware.SameOrigin(dashboardHandler.LoginPostHandler())).Methods(http.MethodPost)
 	r.Handle("/dashboard/logout", middleware.SameOrigin(dashboardHandler.LogoutHandler())).Methods(http.MethodPost)
@@ -102,16 +115,44 @@ func main() {
 		Handler: r,
 	}
 
+	// On SIGTERM (every Railway deploy) stop accepting connections and let
+	// in-flight requests finish before exiting.
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-ctx.Done()
-		shutdownCtx, shutdownCancel := context.WithCancel(context.Background())
+		logger.Info("shutting down")
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer shutdownCancel()
-		_ = srv.Shutdown(shutdownCtx)
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("shutdown did not finish cleanly", zap.Error(err))
+		}
 	}()
 
-	logger.Info("starting server", zap.String("addr", srv.Addr), zap.String("config", conf.ConfigPath))
+	logger.Info("starting server",
+		zap.String("addr", srv.Addr),
+		zap.String("config", conf.ConfigPath),
+		zap.String("db", conf.DBPath),
+	)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Error starting server: %v", err)
+	}
+	<-shutdownDone
+}
+
+const shutdownTimeout = 20 * time.Second
+
+// healthHandler answers 200 while the database is reachable.
+func healthHandler(db *storage.SqlStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.PingContext(ctx); err != nil {
+			http.Error(w, "db unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok"))
 	}
 }
 

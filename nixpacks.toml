@@ -10,7 +10,7 @@ cmds = [
 [phases.build]
 cmds = [
   '~/go/bin/templ generate ./internal/dashboard/views/',
-  'GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o golden-gate ./cmd/main.go'
+  'GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o golden-gate ./cmd/golden-gate'
 ]
 
 [start]
