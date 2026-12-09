@@ -80,6 +80,9 @@ Request and response bodies stream through the proxy; only the first `MAX_BODY_B
 
 - `GET /dashboard` — cards, one per configured service plus an "huérfano" card for any historical data whose service is no longer in `service.json`. Click a card to drill in.
 - `GET /dashboard/services/{name}?from=…&to=…&page=…` — explore page. Defaults to the last 24h in `TIME_ZONE`. Paginates 50 requests per page.
+- `GET /dashboard/config` — **routes manager**. Add, edit, rename and delete routes from forms; an "Avanzado" section edits the whole JSON. Every save is validated, written atomically to `CONFIG_PATH` and applied immediately — no file editing, no redeploy. POSTs from other sites are rejected (CSRF).
+
+> On Railway/Coolify, `CONFIG_PATH` must live on a persistent volume (e.g. `/data/service.json`), otherwise routes created from the UI are lost on the next deploy.
 
 ## Hot reload of services
 

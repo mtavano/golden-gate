@@ -11,7 +11,7 @@ templ Dashboard(cards []ServiceCard, loc *time.Location) {
 			<header class="flex items-baseline justify-between">
 				<div class="flex items-baseline">
 					<h1 class="text-3xl font-bold text-gray-900">Golden Gate</h1>
-					<a href="/dashboard/config" class="text-sm text-gray-600 hover:text-gray-900 ml-4">⚙ Editar config</a>
+					<a href="/dashboard/config" class="text-sm text-gray-600 hover:text-gray-900 ml-4">⚙ Rutas</a>
 				</div>
 				<span class="text-sm text-gray-500">{ fmt.Sprintf("TZ: %s", loc.String()) }</span>
 			</header>
@@ -19,7 +19,7 @@ templ Dashboard(cards []ServiceCard, loc *time.Location) {
 			<section class="space-y-4">
 				<h2 class="text-xl font-semibold text-gray-800">Servicios configurados</h2>
 				if len(cards) == 0 {
-					<p class="text-gray-500">No hay servicios configurados. Editá <code>configs/service.json</code> para agregar uno.</p>
+					<p class="text-gray-500">No hay servicios configurados. <a href="/dashboard/config" class="text-blue-600 hover:underline">Agregá una ruta</a>.</p>
 				} else {
 					<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 						for _, c := range cards {

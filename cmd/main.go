@@ -52,19 +52,20 @@ func main() {
 	cfgMgr.Subscribe(dispatcher.Update)
 
 	dashboardHandler := dashboard.NewHandler(requestSvc, cfgMgr).
-		SetLocation(conf.TimeZone).
-		WithConfigPath(conf.ConfigPath)
+		SetLocation(conf.TimeZone)
 
 	// Every dashboard route (read and edit) sits behind the same basic auth:
 	// stored bodies may hold secrets, so viewing them is privileged too.
 	adminAuth := func(h http.Handler) http.Handler {
-		return middleware.BasicAuth(h, conf.EditorUser, conf.EditorPass, "golden-gate")
+		return middleware.SameOrigin(middleware.BasicAuth(h, conf.EditorUser, conf.EditorPass, "golden-gate"))
 	}
 
 	r := mux.NewRouter()
 	r.Handle("/dashboard", adminAuth(dashboardHandler)).Methods(http.MethodGet)
 	r.Handle("/dashboard/config", adminAuth(dashboardHandler.EditorGetHandler())).Methods(http.MethodGet)
 	r.Handle("/dashboard/config", adminAuth(dashboardHandler.EditorPostHandler())).Methods(http.MethodPost)
+	r.Handle("/dashboard/config/routes", adminAuth(dashboardHandler.RouteSaveHandler())).Methods(http.MethodPost)
+	r.Handle("/dashboard/config/routes/delete", adminAuth(dashboardHandler.RouteDeleteHandler())).Methods(http.MethodPost)
 	r.Handle("/dashboard/services/{name}", adminAuth(dashboardHandler.ExploreHandler())).Methods(http.MethodGet)
 	r.PathPrefix("/").Handler(middleware.TokenAuth(dispatcher, middleware.GatewayTokenHeader, conf.GatewayToken))
 

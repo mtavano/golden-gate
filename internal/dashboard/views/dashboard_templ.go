@@ -46,7 +46,7 @@ func Dashboard(cards []ServiceCard, loc *time.Location) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"space-y-8\"><header class=\"flex items-baseline justify-between\"><div class=\"flex items-baseline\"><h1 class=\"text-3xl font-bold text-gray-900\">Golden Gate</h1><a href=\"/dashboard/config\" class=\"text-sm text-gray-600 hover:text-gray-900 ml-4\">⚙ Editar config</a></div><span class=\"text-sm text-gray-500\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"space-y-8\"><header class=\"flex items-baseline justify-between\"><div class=\"flex items-baseline\"><h1 class=\"text-3xl font-bold text-gray-900\">Golden Gate</h1><a href=\"/dashboard/config\" class=\"text-sm text-gray-600 hover:text-gray-900 ml-4\">⚙ Rutas</a></div><span class=\"text-sm text-gray-500\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -64,7 +64,7 @@ func Dashboard(cards []ServiceCard, loc *time.Location) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if len(cards) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"text-gray-500\">No hay servicios configurados. Editá <code>configs/service.json</code> para agregar uno.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"text-gray-500\">No hay servicios configurados. <a href=\"/dashboard/config\" class=\"text-blue-600 hover:underline\">Agregá una ruta</a>.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
