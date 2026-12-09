@@ -5,21 +5,28 @@ import (
 	"time"
 )
 
-templ Dashboard(cards []ServiceCard, loc *time.Location) {
+templ Dashboard(cards []ServiceCard, loc *time.Location, bootstrapPassword bool) {
 	@Layout("Golden Gate — Dashboard") {
 		<div class="space-y-8">
 			<header class="flex items-baseline justify-between">
 				<div class="flex items-baseline">
 					<h1 class="text-3xl font-bold text-white">Golden Gate</h1>
-					<a href="/dashboard/config" class="text-sm text-gray-400 hover:text-gray-200 ml-4">⚙ Editar config</a>
+					<a href="/dashboard/config" class="text-sm text-gray-400 hover:text-gray-200 ml-4">⚙ Rutas</a>
+					<a href="/dashboard/account" class="text-sm text-gray-400 hover:text-gray-200 ml-4">🔑 Cuenta</a>
 				</div>
-				<span class="text-sm text-gray-400">{ fmt.Sprintf("TZ: %s", loc.String()) }</span>
+				<div class="flex items-baseline gap-4">
+					<span class="text-sm text-gray-400">{ fmt.Sprintf("TZ: %s", loc.String()) }</span>
+					@logoutButton()
+				</div>
 			</header>
+			if bootstrapPassword {
+				@passwordBanner()
+			}
 
 			<section class="space-y-4">
 				<h2 class="text-xl font-semibold text-gray-200">Servicios configurados</h2>
 				if len(cards) == 0 {
-					<p class="text-gray-400">No hay servicios configurados. Editá <code class="bg-gray-800 px-1.5 py-0.5 rounded text-gray-300">configs/service.json</code> para agregar uno.</p>
+					<p class="text-gray-400">No hay servicios configurados. <a href="/dashboard/config" class="text-blue-400 hover:underline">Agregá una ruta</a>.</p>
 				} else {
 					<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 						for _, c := range cards {

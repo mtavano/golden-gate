@@ -89,7 +89,12 @@ func CountByService(db storage.Database) (map[string]ServiceStats, error) {
 }
 
 // parseSQLiteTime parses the timestamp formats returned by modernc.org/sqlite.
+// Rows written before timestamps were normalized carry Go's monotonic clock
+// reading (" m=+1.23"); it is dropped before parsing.
 func parseSQLiteTime(s string) (time.Time, error) {
+	if i := strings.Index(s, " m="); i >= 0 {
+		s = s[:i]
+	}
 	layouts := []string{
 		time.RFC3339Nano,
 		time.RFC3339,

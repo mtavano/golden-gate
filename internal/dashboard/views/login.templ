@@ -1,0 +1,31 @@
+package views
+
+templ Login(v LoginView) {
+	@Layout("Golden Gate — Ingresar") {
+		<div class="max-w-sm mx-auto mt-16 space-y-6">
+			<h1 class="text-3xl font-bold text-white text-center">Golden Gate</h1>
+			if v.Error != "" {
+				<div class="bg-red-900/40 border border-red-700 text-red-300 p-3 rounded text-sm">{ v.Error }</div>
+			}
+			<form method="POST" action="/dashboard/login" class="bg-gray-800 shadow rounded-lg p-6 border border-gray-700 space-y-4">
+				<input type="hidden" name="next" value={ v.Next }/>
+				<label class="block space-y-1">
+					<span class="text-sm font-medium text-gray-300">Usuario</span>
+					<input name="user" value={ v.User } required autocomplete="username" autofocus?={ v.User == "" } class="w-full bg-gray-900 border border-gray-600 text-gray-200 rounded px-3 py-2 focus:border-blue-500 focus:outline-none"/>
+				</label>
+				<label class="block space-y-1">
+					<span class="text-sm font-medium text-gray-300">Clave</span>
+					<input type="password" name="password" required autocomplete="current-password" autofocus?={ v.User != "" } class="w-full bg-gray-900 border border-gray-600 text-gray-200 rounded px-3 py-2 focus:border-blue-500 focus:outline-none"/>
+				</label>
+				<button type="submit" class="w-full bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-500 transition">Ingresar</button>
+			</form>
+		</div>
+	}
+}
+
+// logoutButton ends the session; it is a form because logout changes state.
+templ logoutButton() {
+	<form method="POST" action="/dashboard/logout" class="inline">
+		<button type="submit" class="text-sm text-gray-400 hover:text-gray-200">Salir</button>
+	</form>
+}

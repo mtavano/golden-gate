@@ -1,6 +1,8 @@
 package query
 
 import (
+	"time"
+
 	"encoding/json"
 
 	"github.com/mtavano/golden-gate/internal/models"
@@ -40,10 +42,10 @@ func InsertRequestLog(tx storage.Transaction, req *models.RequestLog) error {
 	`
 
 	var (
-		responseStatusCode      *int
-		responseBody            []byte
-		responseBodyTruncated   bool
-		responseHeadersJSON     []byte
+		responseStatusCode    *int
+		responseBody          []byte
+		responseBodyTruncated bool
+		responseHeadersJSON   []byte
 	)
 
 	if req.Response != nil {
@@ -62,7 +64,7 @@ func InsertRequestLog(tx storage.Transaction, req *models.RequestLog) error {
 		req.ServiceName,
 		req.Method,
 		req.URL,
-		req.Timestamp,
+		dbTime(req.Timestamp),
 		headersJSON,
 		queryParamsJSON,
 		req.Body,
@@ -72,8 +74,16 @@ func InsertRequestLog(tx storage.Transaction, req *models.RequestLog) error {
 		responseBody,
 		responseBodyTruncated,
 		responseHeadersJSON,
-		req.CreatedAt,
+		dbTime(req.CreatedAt),
 	)
 
 	return err
+}
+
+// dbTime normalizes a timestamp before storing it. The sqlite driver writes
+// time.Time with its String() form, so a local zone or Go's monotonic clock
+// reading ("m=+1.23") would end up in the column. Range filters compare these
+// values as text against UTC bounds, so every row must be UTC and clean.
+func dbTime(t time.Time) time.Time {
+	return t.UTC().Round(0)
 }

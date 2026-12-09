@@ -2,6 +2,10 @@ package config
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -21,6 +25,10 @@ type Manager struct {
 
 	mu          sync.Mutex
 	subscribers []func(*Config)
+
+	// writeMu serializes every snapshot change (UI saves and file reloads)
+	// so subscribers always see changes in order.
+	writeMu sync.Mutex
 }
 
 // NewManager loads the config from path (bootstrapping the embedded default
@@ -117,6 +125,9 @@ func (m *Manager) Watch(ctx context.Context) error {
 // failure the previous snapshot is kept and the error is logged — the app
 // keeps serving with the last-known-good config.
 func (m *Manager) reload() {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+
 	cfg, err := LoadConfig(m.path)
 	if err != nil {
 		m.logger.Error("config reload failed; keeping previous snapshot",
@@ -125,8 +136,49 @@ func (m *Manager) reload() {
 		)
 		return
 	}
+	m.apply(cfg)
+}
+
+// Path returns the file backing the configuration.
+func (m *Manager) Path() string { return m.path }
+
+// Update applies fn to a copy of the current services, validates the result,
+// writes it atomically to disk and makes it live immediately. If any step
+// fails nothing changes. Concurrent calls are serialized, so read-modify-write
+// edits from the dashboard never lose each other's changes.
+func (m *Manager) Update(fn func(services map[string]ServiceConfig) error) error {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+
+	next := maps.Clone(m.Current().Services)
+	if next == nil {
+		next = map[string]ServiceConfig{}
+	}
+	if err := fn(next); err != nil {
+		return err
+	}
+
+	cfg := &Config{Services: next}
+	if err := Validate(cfg); err != nil {
+		return err
+	}
+
+	data, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(m.path, append(data, '\n')); err != nil {
+		return fmt.Errorf("saving %s: %w", m.path, err)
+	}
+
+	m.apply(cfg)
+	return nil
+}
+
+// apply swaps the snapshot and notifies subscribers. Callers hold writeMu.
+func (m *Manager) apply(cfg *Config) {
 	old := m.current.Swap(cfg)
-	m.logger.Info("config reloaded",
+	m.logger.Info("config applied",
 		zap.Int("previous_services", countServices(old)),
 		zap.Int("new_services", len(cfg.Services)),
 	)
@@ -137,6 +189,28 @@ func (m *Manager) reload() {
 	for _, fn := range subs {
 		fn(cfg)
 	}
+}
+
+// writeFileAtomic writes data to a temp file in the same directory and
+// renames it over path, so readers never see a half-written file.
+func writeFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".service.json.tmp.*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func countServices(c *Config) int {

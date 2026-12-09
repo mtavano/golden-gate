@@ -1,103 +1,235 @@
 package proxy
 
 import (
-	"context"
-	"database/sql"
-	"errors"
+	"bytes"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
-	"github.com/mtavano/golden-gate/internal/service"
-	"github.com/mtavano/golden-gate/internal/storage"
+	"github.com/mtavano/golden-gate/internal/models"
 )
 
-// stubDB is a no-op storage.Database used to construct a *service.RequestSvc
-// in tests without requiring a real SQLite-backed database. BeginTx returns
-// an error so AddRequest fails fast and is silently logged inside RoundTrip
-// (it never short-circuits the HTTP flow we care about here).
-type stubDB struct{}
-
-func (stubDB) BeginTx(context.Context) (storage.Transactioner, error) {
-	return nil, errors.New("stubDB: not implemented")
+// fakeRecorder keeps every persisted log in memory.
+type fakeRecorder struct {
+	mu   sync.Mutex
+	logs []*models.RequestLog
 }
-func (stubDB) Get(any, string, ...any) error          { return errors.New("stubDB") }
-func (stubDB) Select(any, string, ...any) error       { return errors.New("stubDB") }
-func (stubDB) Exec(string, ...any) (sql.Result, error) { return nil, errors.New("stubDB") }
-func (stubDB) Query(string, ...any) (*sql.Rows, error) { return nil, errors.New("stubDB") }
 
-// TestProxyStripsAcceptEncoding asserts that the request reaching the upstream
-// has no Accept-Encoding header, even when the incoming client request asked
-// for brotli/gzip. This guarantees upstreams always answer with identity
-// (uncompressed) bodies so the persisted audit copy is human-readable.
+func (f *fakeRecorder) AddRequest(l *models.RequestLog) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logs = append(f.logs, l)
+	return nil
+}
+
+func (f *fakeRecorder) only(t *testing.T) *models.RequestLog {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.logs) != 1 {
+		t.Fatalf("expected exactly 1 stored log, got %d", len(f.logs))
+	}
+	return f.logs[0]
+}
+
+func newTestProxy(target string, max int, rec Recorder) *Proxy {
+	return NewProxy(&Config{
+		ServiceName:  "test",
+		BasePrefix:   "/test",
+		Target:       target,
+		MaxBodyBytes: max,
+	}, rec)
+}
+
+// The upstream must never receive Accept-Encoding, so it answers with an
+// identity body and the stored copy is readable.
 func TestProxyStripsAcceptEncoding(t *testing.T) {
-	var gotAcceptEncoding string
+	var got string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotAcceptEncoding = r.Header.Get("Accept-Encoding")
-		w.Header().Set("Content-Type", "application/json")
+		got = r.Header.Get("Accept-Encoding")
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer upstream.Close()
+
+	rec := &fakeRecorder{}
+	req := httptest.NewRequest(http.MethodGet, "/test/health", nil)
+	req.Header.Set("Accept-Encoding", "gzip, br")
+	rr := httptest.NewRecorder()
+	newTestProxy(upstream.URL, 0, rec).ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rr.Code)
+	}
+	if got != "" {
+		t.Fatalf("upstream got Accept-Encoding %q", got)
+	}
+	if body := string(rec.only(t).Response.Body); body != `{"ok":true}` {
+		t.Fatalf("stored body %q", body)
+	}
+}
+
+// Prefix is stripped, target path and query are kept, client query is appended.
+func TestProxyRewritesPathAndQuery(t *testing.T) {
+	var gotURL string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotURL = r.URL.RequestURI()
+	}))
+	defer upstream.Close()
+
+	req := httptest.NewRequest(http.MethodGet, "/test/markets/btc-clp?limit=5", nil)
+	newTestProxy(upstream.URL+"/api/v2?v=1", 0, &fakeRecorder{}).ServeHTTP(httptest.NewRecorder(), req)
+
+	if want := "/api/v2/markets/btc-clp?v=1&limit=5"; gotURL != want {
+		t.Fatalf("upstream URL = %q, want %q", gotURL, want)
+	}
+}
+
+// Bodies larger than MaxBodyBytes reach the upstream and the client whole;
+// only the stored copy is cut and flagged.
+func TestProxyStreamsLargeBodiesAndTruncatesStoredCopy(t *testing.T) {
+	const max = 1024
+	reqPayload := bytes.Repeat([]byte("a"), 3<<20)
+	respPayload := bytes.Repeat([]byte("b"), 2<<20)
+
+	var upstreamGot int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, _ := io.Copy(io.Discard, r.Body)
+		upstreamGot = int(n)
+		_, _ = w.Write(respPayload)
+	}))
+	defer upstream.Close()
+
+	rec := &fakeRecorder{}
+	req := httptest.NewRequest(http.MethodPost, "/test/upload", bytes.NewReader(reqPayload))
+	rr := httptest.NewRecorder()
+	newTestProxy(upstream.URL, max, rec).ServeHTTP(rr, req)
+
+	if upstreamGot != len(reqPayload) {
+		t.Fatalf("upstream received %d bytes, want %d", upstreamGot, len(reqPayload))
+	}
+	if rr.Body.Len() != len(respPayload) {
+		t.Fatalf("client received %d bytes, want %d", rr.Body.Len(), len(respPayload))
+	}
+
+	l := rec.only(t)
+	if len(l.Body) != max || !l.BodyTruncated {
+		t.Fatalf("stored request body: len=%d truncated=%v", len(l.Body), l.BodyTruncated)
+	}
+	if len(l.Response.Body) != max || !l.Response.BodyTruncated {
+		t.Fatalf("stored response body: len=%d truncated=%v", len(l.Response.Body), l.Response.BodyTruncated)
+	}
+}
+
+// Credentials in the query are forwarded but never stored.
+func TestProxyRedactsSensitiveQueryParams(t *testing.T) {
+	var upstreamKey string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamKey = r.URL.Query().Get("api_key")
+	}))
+	defer upstream.Close()
+
+	rec := &fakeRecorder{}
+	req := httptest.NewRequest(http.MethodGet, "/test/x?api_key=s3cr3t&access_token=t0k&page=2", nil)
+	req.Header.Set("Authorization", "Bearer abc")
+	newTestProxy(upstream.URL, 0, rec).ServeHTTP(httptest.NewRecorder(), req)
+
+	if upstreamKey != "s3cr3t" {
+		t.Fatalf("upstream must get the real api_key, got %q", upstreamKey)
+	}
+	l := rec.only(t)
+	if l.Query["api_key"][0] != redacted || l.Query["access_token"][0] != redacted {
+		t.Fatalf("query not redacted: %v", l.Query)
+	}
+	if l.Query["page"][0] != "2" {
+		t.Fatalf("non-sensitive param altered: %v", l.Query)
+	}
+	if l.Headers["Authorization"][0] != redacted {
+		t.Fatalf("authorization not redacted: %v", l.Headers)
+	}
+}
+
+// An unreachable upstream answers 502 and is still recorded.
+func TestProxyRecordsUpstreamFailure(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	target := upstream.URL
+	upstream.Close()
+
+	rec := &fakeRecorder{}
+	rr := httptest.NewRecorder()
+	newTestProxy(target, 0, rec).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/test/x", nil))
+
+	if rr.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502, got %d", rr.Code)
+	}
+	if rec.only(t).Response.StatusCode != http.StatusBadGateway {
+		t.Fatal("failure not recorded as 502")
+	}
+}
+
+// The upstream timeout bounds waiting for headers.
+func TestProxyUpstreamTimeout(t *testing.T) {
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer upstream.Close()
+	defer close(release)
 
 	p := NewProxy(&Config{
 		ServiceName: "test",
 		BasePrefix:  "/test",
 		Target:      upstream.URL,
-	}, service.NewRequestSvc(stubDB{}))
+		Transport:   NewTransport(100 * time.Millisecond),
+	}, &fakeRecorder{})
 
-	req := httptest.NewRequest(http.MethodGet, "/test/health", nil)
-	req.Header.Set("Accept-Encoding", "gzip, br")
+	start := time.Now()
 	rr := httptest.NewRecorder()
+	p.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/test/slow", nil))
 
-	p.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rr.Code)
+	if rr.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502, got %d", rr.Code)
 	}
-	if gotAcceptEncoding != "" {
-		t.Fatalf("expected upstream to receive no Accept-Encoding header, got %q", gotAcceptEncoding)
+	if time.Since(start) > 2*time.Second {
+		t.Fatal("timeout was not applied")
 	}
 }
 
-// TestProxyReadableBodyWhenUpstreamClaimsBrotli simulates the original bug:
-// an upstream that advertises Content-Encoding: br with opaque bytes. After
-// the fix the upstream should NEVER receive Accept-Encoding, so it should
-// fall back to identity. We still assert the proxied response body matches
-// what the upstream actually wrote — i.e. nothing in our pipeline corrupts
-// it — and that the body sent to the client is the readable payload.
-func TestProxyReadableBodyWhenUpstreamSendsIdentity(t *testing.T) {
-	payload := `{"status":"ok","message":"hello"}`
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ae := r.Header.Get("Accept-Encoding"); ae != "" {
-			t.Errorf("upstream should not receive Accept-Encoding, got %q", ae)
+func TestCaptureKeepsPrefix(t *testing.T) {
+	c := newCapture(5)
+	_, _ = c.Write([]byte("abc"))
+	_, _ = c.Write([]byte("defg"))
+	_, _ = c.Write([]byte("h"))
+	b, tr := c.snapshot()
+	if string(b) != "abcde" || !tr {
+		t.Fatalf("got %q truncated=%v", b, tr)
+	}
+}
+
+func TestIsSensitiveQueryKey(t *testing.T) {
+	for _, k := range []string{"api_key", "apiKey", "X-API-KEY", "token", "access_token", "client_secret", "password", "sig", "code", "key"} {
+		if !isSensitiveQueryKey(k) {
+			t.Errorf("%q should be sensitive", k)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(payload))
-	}))
+	}
+	for _, k := range []string{"page", "limit", "market", "currency", "monkey"} {
+		if isSensitiveQueryKey(k) {
+			t.Errorf("%q should not be sensitive", k)
+		}
+	}
+}
+
+// Sanity check that the stored URL never carries the query string.
+func TestStoredURLHasNoQuery(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer upstream.Close()
 
-	p := NewProxy(&Config{
-		ServiceName: "test",
-		BasePrefix:  "/cloud/piggi2",
-		Target:      upstream.URL,
-	}, service.NewRequestSvc(stubDB{}))
+	rec := &fakeRecorder{}
+	req := httptest.NewRequest(http.MethodGet, "/test/x?token=abc", nil)
+	newTestProxy(upstream.URL, 0, rec).ServeHTTP(httptest.NewRecorder(), req)
 
-	req := httptest.NewRequest(http.MethodGet, "/cloud/piggi2/health", nil)
-	req.Header.Set("Accept-Encoding", "gzip, br")
-	rr := httptest.NewRecorder()
-
-	p.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rr.Code)
-	}
-	body, err := io.ReadAll(rr.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	if !strings.Contains(string(body), `"status":"ok"`) {
-		t.Fatalf("expected readable JSON body, got %q", string(body))
+	if strings.Contains(rec.only(t).URL, "abc") {
+		t.Fatalf("stored URL leaks query: %s", rec.only(t).URL)
 	}
 }

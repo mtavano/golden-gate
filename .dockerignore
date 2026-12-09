@@ -1,0 +1,10 @@
+# Keep build contexts (Railpack and docker/Dockerfile) small and free of
+# local state.
+.git
+data/
+docs/
+golden-gate
+*.db
+*.sqlite*
+.playwright-mcp/
+.claude/

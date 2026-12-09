@@ -6,7 +6,7 @@ RUN go mod download
 RUN go install github.com/a-h/templ/cmd/templ@v0.3.924
 COPY . .
 RUN ~/go/bin/templ generate ./internal/dashboard/views/
-RUN CGO_ENABLED=0 go build -o golden-gate ./cmd/main.go
+RUN CGO_ENABLED=0 go build -o golden-gate ./cmd/golden-gate
 
 FROM alpine:3.18
 WORKDIR /app

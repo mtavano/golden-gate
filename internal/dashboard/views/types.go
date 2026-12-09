@@ -36,13 +36,51 @@ type ExploreView struct {
 	Location    *time.Location
 }
 
-// EditorView holds the state of the service.json browser editor.
+// EditorView holds the state of the routes manager page.
 type EditorView struct {
-	Path         string
-	Content      string
-	Error        string
-	Success      bool
-	ServiceCount int
+	Path              string     // file backing the config
+	Routes            []RouteRow // current routes, sorted by name
+	Draft             RouteRow   // values for the "new route" form (kept on error)
+	Content           string     // raw JSON for advanced mode
+	AdvancedOpen      bool       // expand the raw JSON section (on JSON errors)
+	TokenHeader       string     // header callers must send
+	BootstrapPassword bool       // admin never changed the initial password
+	Error             string
+	Success           string
+}
+
+// LoginView holds the state of the login form.
+type LoginView struct {
+	Next  string // where to go after logging in
+	User  string // kept on error
+	Error string
+}
+
+// AccountView holds the state of the change-password page.
+type AccountView struct {
+	User              string
+	Source            string // panel | env | generated
+	MinLength         int
+	Error             string
+	Changed           bool
+	BootstrapPassword bool
+}
+
+// RouteRow is one editable route. Original is set when the row holds unsaved
+// input for an existing route (after a failed save).
+type RouteRow struct {
+	Name       string
+	BasePrefix string
+	Target     string
+	Original   string
+}
+
+// key returns the name the route is stored under.
+func (r RouteRow) key() string {
+	if r.Original != "" {
+		return r.Original
+	}
+	return r.Name
 }
 
 // formatTime renders an absolute time in the dashboard timezone.

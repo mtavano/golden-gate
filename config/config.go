@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 type Config struct {
 	// Global
 	Environment  string `envconfig:"environment" default:"development"`
@@ -10,7 +12,25 @@ type Config struct {
 	Port         int    `envconfig:"port" default:"8080"`
 	MaxBodyBytes int    `envconfig:"max_body_bytes" default:"1048576"`
 
-	// Editor (dashboard /config) basic-auth credentials
+	// UpstreamTimeout caps how long we wait for the upstream's response
+	// headers. It deliberately does not bound the body so streaming responses
+	// (SSE, large downloads) keep working.
+	UpstreamTimeout time.Duration `envconfig:"upstream_timeout" default:"30s"`
+
+	// GatewayToken must be sent by callers in the X-Golden-Gate-Token header
+	// to use any proxied route. Empty disables the proxy (fail closed).
+	GatewayToken string `envconfig:"gateway_token"`
+
+	// Dashboard login. EditorPass is only the initial password: once it
+	// is changed from /dashboard/account the saved one wins. If both are
+	// empty a random password is generated and printed in the boot log.
 	EditorUser string `envconfig:"editor_user" default:"admin"`
-	EditorPass string `envconfig:"editor_pass" default:"supersecurepassword"`
+	EditorPass string `envconfig:"editor_pass"`
+
+	// SessionTTL is how long a dashboard login lasts.
+	SessionTTL time.Duration `envconfig:"session_ttl" default:"168h"`
+
+	// AdminPasswordReset deletes the password saved from the dashboard at
+	// boot, falling back to EditorPass (or a generated one). Recovery only.
+	AdminPasswordReset bool `envconfig:"admin_password_reset" default:"false"`
 }
