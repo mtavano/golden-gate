@@ -14,7 +14,10 @@ templ Dashboard(cards []ServiceCard, loc *time.Location, bootstrapPassword bool)
 					<a href="/dashboard/config" class="text-sm text-gray-600 hover:text-gray-900 ml-4">⚙ Rutas</a>
 					<a href="/dashboard/account" class="text-sm text-gray-600 hover:text-gray-900 ml-4">🔑 Cuenta</a>
 				</div>
-				<span class="text-sm text-gray-500">{ fmt.Sprintf("TZ: %s", loc.String()) }</span>
+				<div class="flex items-baseline gap-4">
+					<span class="text-sm text-gray-500">{ fmt.Sprintf("TZ: %s", loc.String()) }</span>
+					@logoutButton()
+				</div>
 			</header>
 			if bootstrapPassword {
 				@passwordBanner()

@@ -48,7 +48,7 @@ func Account(v AccountView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if v.Changed {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"bg-green-50 border border-green-200 text-green-800 p-4 rounded space-y-2\"><p class=\"font-semibold\">Clave cambiada.</p><p class=\"text-sm\">Al seguir navegando, el navegador te pedirá ingresar de nuevo con la clave nueva.</p><a href=\"/dashboard\" class=\"inline-block text-sm text-blue-600 hover:underline\">Ir al dashboard</a></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div class=\"bg-green-50 border border-green-200 text-green-800 p-4 rounded space-y-2\"><p class=\"font-semibold\">Clave cambiada.</p><p class=\"text-sm\">Tu sesión sigue activa. Las sesiones abiertas en otros navegadores se cerraron.</p><a href=\"/dashboard\" class=\"inline-block text-sm text-blue-600 hover:underline\">Ir al dashboard</a></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"math/big"
 	"sync"
@@ -111,9 +112,21 @@ func (a *Admin) Source() Source {
 	return a.source
 }
 
-// Check reports whether user/pass are the admin credentials. Basic auth sends
-// them on every request, so the last bcrypt-verified password is remembered
-// (as a sha256) to avoid paying bcrypt's cost on each page load.
+// Fingerprint identifies the active password without revealing it. Session
+// cookies embed it, so changing the password invalidates them.
+func (a *Admin) Fingerprint() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	h := sha256.New()
+	h.Write([]byte(a.source))
+	h.Write(a.hash)
+	h.Write(a.plain[:])
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// Check reports whether user/pass are the admin credentials. The last
+// bcrypt-verified password is remembered (as a sha256) so repeated checks
+// don't pay bcrypt's cost each time.
 func (a *Admin) Check(user, pass string) bool {
 	userOK := subtle.ConstantTimeCompare([]byte(user), []byte(a.user)) == 1
 	sum := sha256.Sum256([]byte(pass))

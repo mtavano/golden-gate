@@ -55,17 +55,25 @@ func main() {
 	admin, err := auth.NewAdmin(db, conf.EditorUser, conf.EditorPass, conf.AdminPasswordReset, logger)
 	check(err)
 
+	sessions, err := auth.NewSessions(db, admin, conf.SessionTTL)
+	check(err)
+
 	dashboardHandler := dashboard.NewHandler(requestSvc, cfgMgr).
 		SetLocation(conf.TimeZone).
-		WithAdmin(admin)
+		WithAdmin(admin).
+		WithSessions(sessions)
 
-	// Every dashboard route (read and edit) sits behind the same basic auth:
-	// stored bodies may hold secrets, so viewing them is privileged too.
+	// Every dashboard page (read and edit) requires a login session: stored
+	// bodies may hold secrets, so viewing them is privileged too. SameOrigin
+	// blocks cross-site form posts.
 	adminAuth := func(h http.Handler) http.Handler {
-		return middleware.SameOrigin(middleware.BasicAuth(h, "golden-gate", admin.Check))
+		return middleware.SameOrigin(sessions.Require(h))
 	}
 
 	r := mux.NewRouter()
+	r.Handle("/dashboard/login", dashboardHandler.LoginGetHandler()).Methods(http.MethodGet)
+	r.Handle("/dashboard/login", middleware.SameOrigin(dashboardHandler.LoginPostHandler())).Methods(http.MethodPost)
+	r.Handle("/dashboard/logout", middleware.SameOrigin(dashboardHandler.LogoutHandler())).Methods(http.MethodPost)
 	r.Handle("/dashboard", adminAuth(dashboardHandler)).Methods(http.MethodGet)
 	r.Handle("/dashboard/config", adminAuth(dashboardHandler.EditorGetHandler())).Methods(http.MethodGet)
 	r.Handle("/dashboard/config", adminAuth(dashboardHandler.EditorPostHandler())).Methods(http.MethodPost)

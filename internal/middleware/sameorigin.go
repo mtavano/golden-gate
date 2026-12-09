@@ -5,9 +5,10 @@ import (
 	"net/url"
 )
 
-// SameOrigin rejects state-changing requests sent from another site. Basic
-// auth credentials are attached by the browser automatically, so without this
-// any page could submit a form to the dashboard on the admin's behalf (CSRF).
+// SameOrigin rejects state-changing requests sent from another site. The
+// browser attaches the session cookie automatically, so without this a page
+// could submit a form to the dashboard on the admin's behalf (CSRF). The
+// cookie is also SameSite=Lax; this check is defense in depth.
 // Safe methods pass through untouched.
 func SameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

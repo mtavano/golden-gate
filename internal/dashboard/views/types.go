@@ -49,6 +49,13 @@ type EditorView struct {
 	Success           string
 }
 
+// LoginView holds the state of the login form.
+type LoginView struct {
+	Next  string // where to go after logging in
+	User  string // kept on error
+	Error string
+}
+
 // AccountView holds the state of the change-password page.
 type AccountView struct {
 	User              string

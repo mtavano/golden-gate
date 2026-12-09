@@ -22,12 +22,14 @@ Sirve para dos cosas:
 
 ### Seguridad
 - **Token de acceso**: todas las llamadas al proxy deben enviar `X-Golden-Gate-Token`. El gateway lo valida y lo elimina antes de reenviar, así que el upstream nunca lo ve y no se guarda.
-- **Dashboard protegido** con usuario y clave (Basic Auth), incluidas las páginas de solo lectura, porque los bodies guardados pueden traer datos sensibles.
+- **Dashboard con login** (`/dashboard/login`): se ingresa una vez con usuario y clave, y una cookie de sesión firmada (HttpOnly, SameSite) cubre todo el panel por `SESSION_TTL` (7 días por defecto). El botón "Salir" cierra la sesión. Todas las páginas lo requieren, incluidas las de solo lectura, porque los bodies guardados pueden traer datos sensibles.
 - **Cierre por defecto**: si falta `GATEWAY_TOKEN`, el proxy responde 503 en vez de quedar abierto.
 - **Protección CSRF**: el panel rechaza formularios enviados desde otros sitios.
 - **Redacción de secretos** en lo que se guarda (el upstream siempre recibe los valores reales):
   - Headers: `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-Api-Key`, `X-Auth-Token`, `X-Access-Token`.
   - Query params con nombre de credencial: `key`, `sig`, `pwd`, `pass`, `code`, `auth`, o que contengan `token`, `secret`, `password`, `apikey`, `signature`, `credential` o `session`.
+
+![Inicio de sesión](docs/screenshots/login.png)
 
 ![Headers redactados en el registro](docs/screenshots/redaccion.png)
 
@@ -52,6 +54,7 @@ Sirve para dos cosas:
 
 ### Cuenta de administración
 - En `/dashboard/account` se cambia la clave del panel. Se guarda como hash bcrypt en la base, así que sobrevive a los deploys.
+- Cambiar la clave cierra todas las demás sesiones abiertas; la tuya sigue activa.
 - Mientras se use la clave inicial, el dashboard muestra un aviso para cambiarla.
 
 ![Cambio de clave](docs/screenshots/cuenta.png)
@@ -86,6 +89,7 @@ Respuestas del gateway:
 | `GATEWAY_TOKEN` | _(vacío)_ | **Obligatoria.** Token que deben enviar los clientes en `X-Golden-Gate-Token`. Sin ella, el proxy responde 503. |
 | `EDITOR_USER` | `admin` | Usuario del dashboard. |
 | `EDITOR_PASS` | _(vacío)_ | Clave inicial del dashboard. Deja de usarse en cuanto se cambia la clave desde el panel. Si está vacía y no hay clave guardada, se genera una aleatoria y se imprime en el log al arrancar. |
+| `SESSION_TTL` | `168h` | Duración de la sesión del panel (duración de Go). |
 | `ADMIN_PASSWORD_RESET` | `false` | Recuperación: si es `true`, borra la clave guardada al arrancar y vuelve a `EDITOR_PASS`. Quitarla después de entrar. |
 | `CONFIG_PATH` | `./configs/service.json` | Archivo de rutas. En producción debe estar en un volumen persistente (`/data/service.json`). |
 | `DB_PATH` | `./data/golden_gate.db` | Base SQLite. En producción, en el volumen (`/data/golden_gate.db`). |
@@ -124,7 +128,7 @@ La clave activa se decide en este orden:
 2. `EDITOR_PASS`.
 3. Una clave aleatoria generada al arrancar, que aparece en el log como `dashboard password generated`. Cambia en cada reinicio hasta que se guarde una desde el panel.
 
-**Primer deploy:** define `EDITOR_PASS` (o busca la clave generada en el log), entra al panel y cámbiala desde "🔑 Cuenta".
+**Primer deploy:** define `EDITOR_PASS` (o busca la clave generada en el log), inicia sesión en `/dashboard/login` y cámbiala desde "🔑 Cuenta".
 
 **Si olvidas la clave:** despliega con `ADMIN_PASSWORD_RESET=true`, entra con `EDITOR_PASS`, cambia la clave y quita la variable.
 
@@ -170,8 +174,8 @@ cmd/main.go              arranque, rutas HTTP y wiring
 config/                  variables de entorno
 internal/proxy/          dispatcher por prefijo, reverse proxy, captura y redacción
 internal/config/         carga, validación, guardado y recarga en caliente de service.json
-internal/auth/           clave del panel (bcrypt, generación, reseteo)
-internal/middleware/     token del gateway, Basic Auth y protección CSRF
+internal/auth/           clave del panel (bcrypt, generación, reseteo) y sesiones
+internal/middleware/     token del gateway y protección CSRF
 internal/dashboard/      handlers y vistas templ del panel
 internal/storage/        SQLite y queries
 migrations/              migraciones goose (embebidas en el binario)

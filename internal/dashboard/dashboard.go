@@ -30,6 +30,7 @@ type Handler struct {
 	requestSvc *service.RequestSvc
 	cfgMgr     *internalConfig.Manager
 	admin      *auth.Admin
+	sessions   *auth.Sessions
 	loc        *time.Location
 }
 
@@ -64,6 +65,61 @@ func (h *Handler) WithAdmin(a *auth.Admin) *Handler {
 	return h
 }
 
+// WithSessions enables the login form and session cookies.
+func (h *Handler) WithSessions(s *auth.Sessions) *Handler {
+	h.sessions = s
+	return h
+}
+
+// LoginGetHandler renders the login form, or skips it if already logged in.
+func (h *Handler) LoginGetHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next := auth.SafeNext(r.URL.Query().Get("next"))
+		if h.sessions.Valid(r) {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		h.renderLogin(w, r, http.StatusOK, views.LoginView{Next: next})
+	})
+}
+
+// LoginPostHandler checks the credentials and starts a session.
+func (h *Handler) LoginPostHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !h.parseForm(w, r) {
+			return
+		}
+		user := r.FormValue("user")
+		next := auth.SafeNext(r.FormValue("next"))
+		if !h.admin.Check(user, r.FormValue("password")) {
+			// Slow down guessing; bcrypt alone is not enough on short paths.
+			time.Sleep(time.Second)
+			h.renderLogin(w, r, http.StatusUnauthorized, views.LoginView{
+				Next:  next,
+				User:  user,
+				Error: "Usuario o clave incorrectos.",
+			})
+			return
+		}
+		h.sessions.Issue(w, r)
+		http.Redirect(w, r, next, http.StatusSeeOther)
+	})
+}
+
+// LogoutHandler ends the session.
+func (h *Handler) LogoutHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.sessions.Clear(w, r)
+		http.Redirect(w, r, "/dashboard/login", http.StatusSeeOther)
+	})
+}
+
+func (h *Handler) renderLogin(w http.ResponseWriter, r *http.Request, status int, v views.LoginView) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	views.Login(v).Render(r.Context(), w)
+}
+
 // usingBootstrapPassword reports whether the password was never changed from
 // the dashboard (still EDITOR_PASS or the generated one).
 func (h *Handler) usingBootstrapPassword() bool {
@@ -87,6 +143,11 @@ func (h *Handler) AccountPostHandler() http.Handler {
 		if err != nil {
 			h.renderAccount(w, r, http.StatusUnprocessableEntity, err.Error(), false)
 			return
+		}
+		// The password fingerprint changed, which logged out every session.
+		// Re-issue this one so the admin who changed it stays in.
+		if h.sessions != nil {
+			h.sessions.Issue(w, r)
 		}
 		h.renderAccount(w, r, http.StatusOK, "", true)
 	})

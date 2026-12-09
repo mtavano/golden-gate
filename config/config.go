@@ -21,11 +21,14 @@ type Config struct {
 	// to use any proxied route. Empty disables the proxy (fail closed).
 	GatewayToken string `envconfig:"gateway_token"`
 
-	// Dashboard basic-auth. EditorPass is only the initial password: once it
+	// Dashboard login. EditorPass is only the initial password: once it
 	// is changed from /dashboard/account the saved one wins. If both are
 	// empty a random password is generated and printed in the boot log.
 	EditorUser string `envconfig:"editor_user" default:"admin"`
 	EditorPass string `envconfig:"editor_pass"`
+
+	// SessionTTL is how long a dashboard login lasts.
+	SessionTTL time.Duration `envconfig:"session_ttl" default:"168h"`
 
 	// AdminPasswordReset deletes the password saved from the dashboard at
 	// boot, falling back to EditorPass (or a generated one). Recovery only.
