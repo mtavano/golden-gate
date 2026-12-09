@@ -18,10 +18,12 @@ templ Editor(v EditorView) {
 					Los clientes deben enviar el header <span class="font-mono font-semibold">{ v.TokenHeader }</span>.
 				</p>
 				<p class="text-xs text-gray-400">
-					{ fmt.Sprintf("%d rutas activas · guardadas en ", len(v.Routes)) }
-					<span class="font-mono break-all">{ v.Path }</span>
+					{ fmt.Sprintf("%d rutas activas · guardadas en la base de datos (%s)", len(v.Routes), v.Storage) }
 				</p>
 			</div>
+			if v.StorageWarning != "" {
+				@storageBanner(v.StorageWarning)
+			}
 			if v.BootstrapPassword {
 				@passwordBanner()
 			}

@@ -32,6 +32,9 @@ type Handler struct {
 	admin      *auth.Admin
 	sessions   *auth.Sessions
 	loc        *time.Location
+	// storageWarning, when set, is shown on every page: data is not
+	// persistent and will be lost on the next deploy.
+	storageWarning string
 }
 
 func NewHandler(requestSvc *service.RequestSvc, cfgMgr *internalConfig.Manager) *Handler {
@@ -62,6 +65,12 @@ func (h *Handler) SetLocation(tz string) *Handler {
 // WithAdmin enables the account page and the "default password" warning.
 func (h *Handler) WithAdmin(a *auth.Admin) *Handler {
 	h.admin = a
+	return h
+}
+
+// WithStorageWarning shows msg on the dashboard pages (ephemeral storage).
+func (h *Handler) WithStorageWarning(msg string) *Handler {
+	h.storageWarning = msg
 	return h
 }
 
@@ -208,7 +217,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return cards[i].Name < cards[j].Name
 	})
 
-	views.Dashboard(cards, h.loc, h.usingBootstrapPassword()).Render(r.Context(), w)
+	views.Dashboard(cards, h.loc, h.usingBootstrapPassword(), h.storageWarning).Render(r.Context(), w)
 }
 
 // ExploreHandler returns the handler for /dashboard/services/{name}.
@@ -326,7 +335,8 @@ func (h *Handler) editorView() views.EditorView {
 
 	content, _ := json.MarshalIndent(services, "", "  ")
 	return views.EditorView{
-		Path:              h.cfgMgr.Path(),
+		Storage:           h.cfgMgr.Location(),
+		StorageWarning:    h.storageWarning,
 		Routes:            routes,
 		Content:           string(content),
 		TokenHeader:       middleware.GatewayTokenHeader,

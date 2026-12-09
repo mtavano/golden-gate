@@ -1,80 +1,102 @@
-package config
+package config_test
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/mtavano/golden-gate/internal/config"
+	"github.com/mtavano/golden-gate/internal/storage"
+	"github.com/mtavano/golden-gate/internal/storage/storagetest"
 	"go.uber.org/zap"
 )
 
-func newTestManager(t *testing.T, initial string) (*Manager, string) {
+func writeSeed(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "service.json")
-	if err := os.WriteFile(path, []byte(initial), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewManager(path, zap.NewNop())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return m, path
+	return path
 }
 
-func readServices(t *testing.T, path string) map[string]ServiceConfig {
+func newManager(t *testing.T, db *storage.SqlStore, seed string) *config.Manager {
 	t.Helper()
-	raw, err := os.ReadFile(path)
+	m, err := config.NewManager(config.NewDBStore(db, db.Describe()), seed, zap.NewNop())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s map[string]ServiceConfig
-	if err := json.Unmarshal(raw, &s); err != nil {
-		t.Fatal(err)
-	}
-	return s
+	return m
 }
 
-func TestManagerUpdateAppliesAndPersists(t *testing.T) {
-	m, path := newTestManager(t, `{"a":{"base_prefix":"/a","target":"https://a.com"}}`)
+func TestManagerSeedsFromFileOnce(t *testing.T) {
+	storagetest.Each(t, func(t *testing.T, db *storage.SqlStore) {
+		seed := writeSeed(t, `{"a":{"base_prefix":"/a","target":"https://a.com"}}`)
+		m := newManager(t, db, seed)
+		if m.Current().Services["a"].Target != "https://a.com" {
+			t.Fatalf("not seeded from file: %v", m.Current().Services)
+		}
 
-	var notified *Config
-	m.Subscribe(func(c *Config) { notified = c })
-
-	err := m.Update(func(s map[string]ServiceConfig) error {
-		s["b"] = ServiceConfig{BasePrefix: "/b", Target: "https://b.com"}
-		return nil
+		// After the first boot the database wins: a changed seed is ignored.
+		if err := os.WriteFile(seed, []byte(`{"z":{"base_prefix":"/z","target":"https://z.com"}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		again := newManager(t, db, seed)
+		if _, ok := again.Current().Services["a"]; !ok || len(again.Current().Services) != 1 {
+			t.Fatalf("restart must read the database, got %v", again.Current().Services)
+		}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+}
 
-	if len(m.Current().Services) != 2 {
-		t.Fatalf("live snapshot has %d services, want 2", len(m.Current().Services))
+func TestManagerSeedsEmbeddedDefaultWithoutFile(t *testing.T) {
+	m := newManager(t, storagetest.SQLite(t), filepath.Join(t.TempDir(), "missing.json"))
+	if len(m.Current().Services) == 0 {
+		t.Fatal("expected the embedded default routes")
 	}
-	if notified == nil || len(notified.Services) != 2 {
-		t.Fatal("subscriber not notified with the new config")
-	}
-	if got := readServices(t, path); got["b"].Target != "https://b.com" {
-		t.Fatalf("file not persisted: %v", got)
-	}
+}
+
+// The bug this fixes: routes created from the dashboard must survive a
+// restart (a redeploy), because they live in the database.
+func TestManagerUpdatePersistsAcrossRestart(t *testing.T) {
+	storagetest.Each(t, func(t *testing.T, db *storage.SqlStore) {
+		m := newManager(t, db, writeSeed(t, `{}`))
+
+		var notified *config.Config
+		m.Subscribe(func(c *config.Config) { notified = c })
+
+		err := m.Update(func(s map[string]config.ServiceConfig) error {
+			s["b"] = config.ServiceConfig{BasePrefix: "/b", Target: "https://b.com"}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if notified == nil || notified.Services["b"].Target != "https://b.com" {
+			t.Fatal("subscriber not notified with the new routes")
+		}
+
+		restarted := newManager(t, db, "")
+		if restarted.Current().Services["b"].Target != "https://b.com" {
+			t.Fatalf("route lost after restart: %v", restarted.Current().Services)
+		}
+	})
 }
 
 func TestManagerUpdateRejectsInvalidWithoutSideEffects(t *testing.T) {
-	m, path := newTestManager(t, `{"a":{"base_prefix":"/a","target":"https://a.com"}}`)
-	before, _ := os.ReadFile(path)
+	db := storagetest.SQLite(t)
+	m := newManager(t, db, writeSeed(t, `{"a":{"base_prefix":"/a","target":"https://a.com"}}`))
 
-	cases := map[string]func(map[string]ServiceConfig) error{
-		"duplicate prefix": func(s map[string]ServiceConfig) error {
-			s["b"] = ServiceConfig{BasePrefix: "/a", Target: "https://b.com"}
+	cases := map[string]func(map[string]config.ServiceConfig) error{
+		"duplicate prefix": func(s map[string]config.ServiceConfig) error {
+			s["b"] = config.ServiceConfig{BasePrefix: "/a", Target: "https://b.com"}
 			return nil
 		},
-		"reserved prefix": func(s map[string]ServiceConfig) error {
-			s["b"] = ServiceConfig{BasePrefix: "/dashboard", Target: "https://b.com"}
+		"reserved prefix": func(s map[string]config.ServiceConfig) error {
+			s["b"] = config.ServiceConfig{BasePrefix: "/dashboard", Target: "https://b.com"}
 			return nil
 		},
-		"callback error": func(map[string]ServiceConfig) error { return errors.New("nope") },
+		"callback error": func(map[string]config.ServiceConfig) error { return errors.New("nope") },
 	}
 	for name, fn := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -84,10 +106,33 @@ func TestManagerUpdateRejectsInvalidWithoutSideEffects(t *testing.T) {
 			if len(m.Current().Services) != 1 {
 				t.Fatal("live snapshot changed")
 			}
-			after, _ := os.ReadFile(path)
-			if string(after) != string(before) {
-				t.Fatal("file changed")
+			if len(newManager(t, db, "").Current().Services) != 1 {
+				t.Fatal("database changed")
 			}
 		})
 	}
+}
+
+// Two replicas share the database: a change saved by one reaches the other
+// on its next refresh.
+func TestManagerRefreshPicksUpOtherReplicaChanges(t *testing.T) {
+	storagetest.Each(t, func(t *testing.T, db *storage.SqlStore) {
+		a := newManager(t, db, writeSeed(t, `{}`))
+		b := newManager(t, db, "")
+
+		var routed int
+		b.Subscribe(func(c *config.Config) { routed = len(c.Services) })
+
+		if err := a.Update(func(s map[string]config.ServiceConfig) error {
+			s["x"] = config.ServiceConfig{BasePrefix: "/x", Target: "https://x.com"}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		config.Refresh(b)
+		if routed != 1 || b.Current().Services["x"].Target != "https://x.com" {
+			t.Fatalf("replica b did not pick up the change: %v", b.Current().Services)
+		}
+	})
 }

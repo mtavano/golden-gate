@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -18,39 +17,37 @@ type Config struct {
 	Services map[string]ServiceConfig `json:"-"`
 }
 
-// LoadConfig reads the service.json at the given path. If the file does not
-// exist, it bootstraps the path with the embedded default and loads that.
-func LoadConfig(configPath string) (*Config, error) {
-	if _, err := os.Stat(configPath); os.IsNotExist(err) {
-		if err := bootstrapConfig(configPath); err != nil {
-			return nil, fmt.Errorf("config bootstrap: %w", err)
-		}
-	} else if err != nil {
+// ParseServices decodes a service.json document.
+func ParseServices(data []byte) (map[string]ServiceConfig, error) {
+	services := map[string]ServiceConfig{}
+	if err := json.Unmarshal(data, &services); err != nil {
 		return nil, err
 	}
-
-	file, err := os.ReadFile(configPath)
-	if err != nil {
-		return nil, err
-	}
-
-	cfg := &Config{Services: map[string]ServiceConfig{}}
-	if err := json.Unmarshal(file, &cfg.Services); err != nil {
-		return nil, fmt.Errorf("config parse %s: %w", configPath, err)
-	}
-	if err := Validate(cfg); err != nil {
-		return nil, err
-	}
-	return cfg, nil
+	return services, nil
 }
 
-// bootstrapConfig writes the embedded default service.json to configPath,
-// creating parent directories as needed.
-func bootstrapConfig(configPath string) error {
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		return err
+// LoadSeed returns the routes used the first time the gateway starts with an
+// empty database: the service.json at path if it exists, else the default
+// embedded in the binary. It never writes files.
+func LoadSeed(path string) (map[string]ServiceConfig, string, error) {
+	data, source := DefaultServiceJSON, "embedded default"
+	if path != "" {
+		raw, err := os.ReadFile(path)
+		switch {
+		case err == nil:
+			data, source = raw, path
+		case !os.IsNotExist(err):
+			return nil, "", err
+		}
 	}
-	return os.WriteFile(configPath, DefaultServiceJSON, 0o644)
+	services, err := ParseServices(data)
+	if err != nil {
+		return nil, "", fmt.Errorf("config parse %s: %w", source, err)
+	}
+	if err := Validate(&Config{Services: services}); err != nil {
+		return nil, "", fmt.Errorf("%s: %w", source, err)
+	}
+	return services, source, nil
 }
 
 // Validate rejects configurations that would conflict with the dashboard

@@ -10,17 +10,19 @@ import (
 	"testing"
 
 	internalConfig "github.com/mtavano/golden-gate/internal/config"
+	"github.com/mtavano/golden-gate/internal/storage/storagetest"
 	"go.uber.org/zap"
 )
 
 func newTestHandler(t *testing.T) *Handler {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "service.json")
+	seed := filepath.Join(t.TempDir(), "service.json")
 	initial := `{"buda":{"base_prefix":"/buda","target":"https://www.buda.com/api/v2"}}`
-	if err := os.WriteFile(path, []byte(initial), 0o644); err != nil {
+	if err := os.WriteFile(seed, []byte(initial), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mgr, err := internalConfig.NewManager(path, zap.NewNop())
+	db := storagetest.SQLite(t)
+	mgr, err := internalConfig.NewManager(internalConfig.NewDBStore(db, db.Describe()), seed, zap.NewNop())
 	if err != nil {
 		t.Fatal(err)
 	}

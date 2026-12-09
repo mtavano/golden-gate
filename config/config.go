@@ -4,9 +4,13 @@ import "time"
 
 type Config struct {
 	// Global
-	Environment  string `envconfig:"environment" default:"development"`
-	DBDriver     string `envconfig:"db_driver" default:"sqlite"`
-	DBPath       string `envconfig:"db_path" default:"./data/golden_gate.db"`
+	Environment string `envconfig:"environment" default:"development"`
+	// DatabaseURL selects Postgres (e.g. Railway's ${{Postgres.DATABASE_URL}}).
+	// When empty, the SQLite file at DBPath is used.
+	DatabaseURL string `envconfig:"database_url"`
+	DBPath      string `envconfig:"db_path" default:"./data/golden_gate.db"`
+	// ConfigPath is only a seed: routes are read from it the first time the
+	// database has none. After that they live in the database.
 	ConfigPath   string `envconfig:"config_path" default:"./configs/service.json"`
 	TimeZone     string `envconfig:"time_zone" default:"America/Santiago"`
 	Port         int    `envconfig:"port" default:"8080"`

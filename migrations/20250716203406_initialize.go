@@ -13,7 +13,7 @@ func init() {
 
 func upInitialize(ctx context.Context, tx *sql.Tx) error {
 	// Create request_logs table
-	_, err := tx.ExecContext(ctx, `
+	_, err := tx.ExecContext(ctx, pick(`
 		CREATE TABLE request_logs (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			method VARCHAR(10) NOT NULL,
@@ -27,7 +27,21 @@ func upInitialize(ctx context.Context, tx *sql.Tx) error {
 			response_headers TEXT,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)
-	`)
+	`, `
+		CREATE TABLE request_logs (
+			id BIGSERIAL PRIMARY KEY,
+			method VARCHAR(10) NOT NULL,
+			url TEXT NOT NULL,
+			timestamp TIMESTAMPTZ NOT NULL,
+			headers TEXT,
+			query_params TEXT,
+			body BYTEA,
+			response_status_code INTEGER,
+			response_body BYTEA,
+			response_headers TEXT,
+			created_at TIMESTAMPTZ DEFAULT now()
+		)
+	`))
 	if err != nil {
 		return err
 	}
