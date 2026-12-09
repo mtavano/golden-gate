@@ -48,23 +48,32 @@ func main() {
 
 	requestSvc := service.NewRequestSvc(db)
 
-	dispatcher := proxy.NewDispatcher(requestSvc, conf.MaxBodyBytes, logger)
+	dispatcher := proxy.NewDispatcher(requestSvc, conf.MaxBodyBytes, conf.UpstreamTimeout, logger)
 	cfgMgr.Subscribe(dispatcher.Update)
 
 	dashboardHandler := dashboard.NewHandler(requestSvc, cfgMgr).
 		SetLocation(conf.TimeZone).
 		WithConfigPath(conf.ConfigPath)
 
-	editorRealm := "golden-gate"
-	editorGet := middleware.BasicAuth(dashboardHandler.EditorGetHandler(), conf.EditorUser, conf.EditorPass, editorRealm)
-	editorPost := middleware.BasicAuth(dashboardHandler.EditorPostHandler(), conf.EditorUser, conf.EditorPass, editorRealm)
+	// Every dashboard route (read and edit) sits behind the same basic auth:
+	// stored bodies may hold secrets, so viewing them is privileged too.
+	adminAuth := func(h http.Handler) http.Handler {
+		return middleware.BasicAuth(h, conf.EditorUser, conf.EditorPass, "golden-gate")
+	}
 
 	r := mux.NewRouter()
-	r.Handle("/dashboard", dashboardHandler).Methods(http.MethodGet)
-	r.Handle("/dashboard/config", editorGet).Methods(http.MethodGet)
-	r.Handle("/dashboard/config", editorPost).Methods(http.MethodPost)
-	r.Handle("/dashboard/services/{name}", dashboardHandler.ExploreHandler()).Methods(http.MethodGet)
-	r.PathPrefix("/").Handler(dispatcher)
+	r.Handle("/dashboard", adminAuth(dashboardHandler)).Methods(http.MethodGet)
+	r.Handle("/dashboard/config", adminAuth(dashboardHandler.EditorGetHandler())).Methods(http.MethodGet)
+	r.Handle("/dashboard/config", adminAuth(dashboardHandler.EditorPostHandler())).Methods(http.MethodPost)
+	r.Handle("/dashboard/services/{name}", adminAuth(dashboardHandler.ExploreHandler())).Methods(http.MethodGet)
+	r.PathPrefix("/").Handler(middleware.TokenAuth(dispatcher, middleware.GatewayTokenHeader, conf.GatewayToken))
+
+	if conf.GatewayToken == "" {
+		logger.Warn("GATEWAY_TOKEN is empty: every proxied request will get 503")
+	}
+	if conf.EditorPass == "" {
+		logger.Warn("EDITOR_PASS is empty: the dashboard will answer 503")
+	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

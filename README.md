@@ -22,7 +22,7 @@ go install github.com/a-h/templ/cmd/templ@v0.3.924
 make run
 ```
 
-Dashboard at <http://localhost:8080/dashboard>.
+Dashboard at <http://localhost:8080/dashboard> (set `EDITOR_PASS` and `GATEWAY_TOKEN` first, see below).
 
 ## Configuration
 
@@ -48,17 +48,33 @@ A request to `http://localhost:8080/buda/markets` is forwarded to `https://www.b
 | `DB_DRIVER` | `sqlite` | Database driver (only `sqlite` is wired up) |
 | `DB_PATH` | `./data/golden_gate.db` | SQLite file path. In Docker, use `/data/golden_gate.db` with a mounted volume. |
 | `CONFIG_PATH` | `./configs/service.json` | Path to the service.json. In Docker it lives on the volume (`/data/service.json`); edits are hot-reloaded. |
-| `MAX_BODY_BYTES` | `1048576` | Max bytes persisted per request/response body. Larger bodies are truncated and flagged. |
+| `GATEWAY_TOKEN` | _(empty)_ | **Required.** Callers must send it in the `X-Golden-Gate-Token` header. Empty → every proxied request gets 503. |
+| `EDITOR_USER` | `admin` | Basic-auth user for every `/dashboard` route. |
+| `EDITOR_PASS` | _(empty)_ | **Required.** Basic-auth password for `/dashboard`. Empty → dashboard answers 503. |
+| `UPSTREAM_TIMEOUT` | `30s` | Max wait for the upstream's response headers (Go duration). Bodies are not bounded, so streaming works. |
+| `MAX_BODY_BYTES` | `1048576` | Max bytes persisted per request/response body. Bodies are streamed; only this prefix is kept in memory and stored, and it is flagged as truncated. |
 | `TIME_ZONE` | `America/Santiago` | Display timezone for the dashboard (storage stays UTC) |
 | `ENVIRONMENT` | `development` | Reserved for future use |
 
-### Redacted headers
-The following headers have their values replaced with `[REDACTED]` in stored logs (still forwarded untouched to the upstream):
+### Authentication
 
-- `Authorization`
-- `Cookie`, `Set-Cookie`
-- `Proxy-Authorization`
-- `X-Api-Key`
+- **Proxy:** every proxied route requires `X-Golden-Gate-Token: $GATEWAY_TOKEN`. Missing or wrong → 401. The header is removed before forwarding, so upstreams never see it and it is never stored.
+- **Dashboard:** `/dashboard`, `/dashboard/services/*` and `/dashboard/config` require HTTP Basic Auth (`EDITOR_USER` / `EDITOR_PASS`).
+
+Both fail closed: if the secret is not configured, the surface answers 503 instead of running open.
+
+```sh
+curl -H "X-Golden-Gate-Token: $GATEWAY_TOKEN" http://localhost:8080/buda/markets
+```
+
+### Redacted data
+Stored logs replace these values with `[REDACTED]`; upstreams still receive the real ones:
+
+- Headers: `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-Api-Key`, `X-Auth-Token`, `X-Access-Token`.
+- Query params whose name looks like a credential: `key`, `sig`, `pwd`, `pass`, `code`, `auth`, or anything containing `token`, `secret`, `password`, `apikey`, `signature`, `credential`, `session` (case, `_`, `-` and `.` ignored).
+
+### Memory and streaming
+Request and response bodies stream through the proxy; only the first `MAX_BODY_BYTES` of each are held for the audit copy. Uploads of any size, large downloads and SSE work without loading the whole body in RAM. One upstream connection pool is shared by all services. Upstream failures and timeouts answer 502 and are still recorded.
 
 ## Dashboard
 

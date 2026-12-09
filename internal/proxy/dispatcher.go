@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	internalConfig "github.com/mtavano/golden-gate/internal/config"
-	"github.com/mtavano/golden-gate/internal/service"
 	"go.uber.org/zap"
 )
 
@@ -15,9 +15,12 @@ import (
 // per-service Proxy based on path prefix. The active set of proxies is held
 // behind an atomic pointer so updates are non-blocking against readers.
 type Dispatcher struct {
-	requestSvc   *service.RequestSvc
+	recorder     Recorder
 	maxBodyBytes int
 	logger       *zap.Logger
+	// transport is shared by every proxy, across config reloads, so there is
+	// a single upstream connection pool for the whole process.
+	transport http.RoundTripper
 
 	snapshot atomic.Pointer[snapshot]
 }
@@ -36,11 +39,12 @@ type entry struct {
 
 // NewDispatcher returns a dispatcher with an empty routing table. Call Update
 // (or wire it through ConfigManager.Subscribe) to populate routes.
-func NewDispatcher(requestSvc *service.RequestSvc, maxBodyBytes int, logger *zap.Logger) *Dispatcher {
+func NewDispatcher(recorder Recorder, maxBodyBytes int, upstreamTimeout time.Duration, logger *zap.Logger) *Dispatcher {
 	d := &Dispatcher{
-		requestSvc:   requestSvc,
+		recorder:     recorder,
 		maxBodyBytes: maxBodyBytes,
 		logger:       logger,
+		transport:    NewTransport(upstreamTimeout),
 	}
 	d.snapshot.Store(&snapshot{})
 	return d
@@ -63,7 +67,8 @@ func (d *Dispatcher) Update(cfg *internalConfig.Config) {
 			BasePrefix:   sc.BasePrefix,
 			Target:       sc.Target,
 			MaxBodyBytes: d.maxBodyBytes,
-		}, d.requestSvc)
+			Transport:    d.transport,
+		}, d.recorder)
 		entries = append(entries, entry{
 			prefix:  sc.BasePrefix,
 			handler: p,
