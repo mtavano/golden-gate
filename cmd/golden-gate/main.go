@@ -42,7 +42,7 @@ func main() {
 		logger.Warn(storageWarning)
 	}
 
-	db, err := storage.Open(conf.DatabaseURL, conf.DBPath)
+	db, err := storage.Open(conf.DatabaseURL, conf.DBSchema, conf.DBPath)
 	check(err)
 	defer db.Close()
 	logger.Info("database ready", zap.String("engine", db.Describe()))
