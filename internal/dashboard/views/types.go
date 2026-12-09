@@ -38,14 +38,25 @@ type ExploreView struct {
 
 // EditorView holds the state of the routes manager page.
 type EditorView struct {
-	Path         string     // file backing the config
-	Routes       []RouteRow // current routes, sorted by name
-	Draft        RouteRow   // values for the "new route" form (kept on error)
-	Content      string     // raw JSON for advanced mode
-	AdvancedOpen bool       // expand the raw JSON section (on JSON errors)
-	TokenHeader  string     // header callers must send
-	Error        string
-	Success      string
+	Path              string     // file backing the config
+	Routes            []RouteRow // current routes, sorted by name
+	Draft             RouteRow   // values for the "new route" form (kept on error)
+	Content           string     // raw JSON for advanced mode
+	AdvancedOpen      bool       // expand the raw JSON section (on JSON errors)
+	TokenHeader       string     // header callers must send
+	BootstrapPassword bool       // admin never changed the initial password
+	Error             string
+	Success           string
+}
+
+// AccountView holds the state of the change-password page.
+type AccountView struct {
+	User              string
+	Source            string // panel | env | generated
+	MinLength         int
+	Error             string
+	Changed           bool
+	BootstrapPassword bool
 }
 
 // RouteRow is one editable route. Original is set when the row holds unsaved

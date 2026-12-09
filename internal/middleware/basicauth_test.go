@@ -13,6 +13,10 @@ const (
 	testRealm = "Golden Gate Editor"
 )
 
+func staticChecker(user, pass string) bool {
+	return user == testUser && pass == testPass
+}
+
 func okHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -32,7 +36,7 @@ func doRequest(t *testing.T, h http.Handler, user, pass string, sendAuth bool) *
 }
 
 func TestBasicAuth_ValidCredentials(t *testing.T) {
-	h := BasicAuth(okHandler(), testUser, testPass, testRealm)
+	h := BasicAuth(okHandler(), testRealm, staticChecker)
 	rr := doRequest(t, h, testUser, testPass, true)
 
 	if rr.Code != http.StatusOK {
@@ -44,7 +48,7 @@ func TestBasicAuth_ValidCredentials(t *testing.T) {
 }
 
 func TestBasicAuth_WrongPassword(t *testing.T) {
-	h := BasicAuth(okHandler(), testUser, testPass, testRealm)
+	h := BasicAuth(okHandler(), testRealm, staticChecker)
 	rr := doRequest(t, h, testUser, "wrong-password", true)
 
 	if rr.Code != http.StatusUnauthorized {
@@ -56,7 +60,7 @@ func TestBasicAuth_WrongPassword(t *testing.T) {
 }
 
 func TestBasicAuth_WrongUser(t *testing.T) {
-	h := BasicAuth(okHandler(), testUser, testPass, testRealm)
+	h := BasicAuth(okHandler(), testRealm, staticChecker)
 	rr := doRequest(t, h, "not-admin", testPass, true)
 
 	if rr.Code != http.StatusUnauthorized {
@@ -64,34 +68,8 @@ func TestBasicAuth_WrongUser(t *testing.T) {
 	}
 }
 
-func TestBasicAuth_EmptyConfig(t *testing.T) {
-	cases := []struct {
-		name string
-		user string
-		pass string
-	}{
-		{"both empty", "", ""},
-		{"empty user", "", testPass},
-		{"empty pass", testUser, ""},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			h := BasicAuth(okHandler(), tc.user, tc.pass, testRealm)
-			rr := doRequest(t, h, testUser, testPass, true)
-
-			if rr.Code != http.StatusServiceUnavailable {
-				t.Fatalf("expected 503, got %d", rr.Code)
-			}
-			if !strings.Contains(rr.Body.String(), "Editor disabled") {
-				t.Fatalf("expected disabled message in body, got %q", rr.Body.String())
-			}
-		})
-	}
-}
-
 func TestBasicAuth_MissingHeader(t *testing.T) {
-	h := BasicAuth(okHandler(), testUser, testPass, testRealm)
+	h := BasicAuth(okHandler(), testRealm, staticChecker)
 	rr := doRequest(t, h, "", "", false)
 
 	if rr.Code != http.StatusUnauthorized {

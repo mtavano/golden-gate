@@ -13,6 +13,7 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/kelseyhightower/envconfig"
 	"github.com/mtavano/golden-gate/config"
+	"github.com/mtavano/golden-gate/internal/auth"
 	internalConfig "github.com/mtavano/golden-gate/internal/config"
 	"github.com/mtavano/golden-gate/internal/dashboard"
 	"github.com/mtavano/golden-gate/internal/middleware"
@@ -51,13 +52,17 @@ func main() {
 	dispatcher := proxy.NewDispatcher(requestSvc, conf.MaxBodyBytes, conf.UpstreamTimeout, logger)
 	cfgMgr.Subscribe(dispatcher.Update)
 
+	admin, err := auth.NewAdmin(db, conf.EditorUser, conf.EditorPass, conf.AdminPasswordReset, logger)
+	check(err)
+
 	dashboardHandler := dashboard.NewHandler(requestSvc, cfgMgr).
-		SetLocation(conf.TimeZone)
+		SetLocation(conf.TimeZone).
+		WithAdmin(admin)
 
 	// Every dashboard route (read and edit) sits behind the same basic auth:
 	// stored bodies may hold secrets, so viewing them is privileged too.
 	adminAuth := func(h http.Handler) http.Handler {
-		return middleware.SameOrigin(middleware.BasicAuth(h, conf.EditorUser, conf.EditorPass, "golden-gate"))
+		return middleware.SameOrigin(middleware.BasicAuth(h, "golden-gate", admin.Check))
 	}
 
 	r := mux.NewRouter()
@@ -66,14 +71,13 @@ func main() {
 	r.Handle("/dashboard/config", adminAuth(dashboardHandler.EditorPostHandler())).Methods(http.MethodPost)
 	r.Handle("/dashboard/config/routes", adminAuth(dashboardHandler.RouteSaveHandler())).Methods(http.MethodPost)
 	r.Handle("/dashboard/config/routes/delete", adminAuth(dashboardHandler.RouteDeleteHandler())).Methods(http.MethodPost)
+	r.Handle("/dashboard/account", adminAuth(dashboardHandler.AccountGetHandler())).Methods(http.MethodGet)
+	r.Handle("/dashboard/account", adminAuth(dashboardHandler.AccountPostHandler())).Methods(http.MethodPost)
 	r.Handle("/dashboard/services/{name}", adminAuth(dashboardHandler.ExploreHandler())).Methods(http.MethodGet)
 	r.PathPrefix("/").Handler(middleware.TokenAuth(dispatcher, middleware.GatewayTokenHeader, conf.GatewayToken))
 
 	if conf.GatewayToken == "" {
 		logger.Warn("GATEWAY_TOKEN is empty: every proxied request will get 503")
-	}
-	if conf.EditorPass == "" {
-		logger.Warn("EDITOR_PASS is empty: the dashboard will answer 503")
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

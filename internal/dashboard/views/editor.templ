@@ -22,6 +22,9 @@ templ Editor(v EditorView) {
 					<span class="font-mono break-all">{ v.Path }</span>
 				</p>
 			</div>
+			if v.BootstrapPassword {
+				@passwordBanner()
+			}
 			if v.Success != "" {
 				<div class="bg-green-50 border border-green-200 text-green-800 p-3 rounded">{ v.Success }</div>
 			}

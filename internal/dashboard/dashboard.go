@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/mtavano/golden-gate/internal/auth"
 	internalConfig "github.com/mtavano/golden-gate/internal/config"
 	"github.com/mtavano/golden-gate/internal/dashboard/views"
 	"github.com/mtavano/golden-gate/internal/middleware"
@@ -19,15 +20,16 @@ import (
 )
 
 const (
-	defaultPageSize    = 50
-	defaultRangeHours  = 24
-	defaultDateLayout  = "2006-01-02T15:04"
-	fallbackTimeZone   = "America/Santiago"
+	defaultPageSize   = 50
+	defaultRangeHours = 24
+	defaultDateLayout = "2006-01-02T15:04"
+	fallbackTimeZone  = "America/Santiago"
 )
 
 type Handler struct {
 	requestSvc *service.RequestSvc
 	cfgMgr     *internalConfig.Manager
+	admin      *auth.Admin
 	loc        *time.Location
 }
 
@@ -54,6 +56,57 @@ func (h *Handler) SetLocation(tz string) *Handler {
 		h.loc = loc
 	}
 	return h
+}
+
+// WithAdmin enables the account page and the "default password" warning.
+func (h *Handler) WithAdmin(a *auth.Admin) *Handler {
+	h.admin = a
+	return h
+}
+
+// usingBootstrapPassword reports whether the password was never changed from
+// the dashboard (still EDITOR_PASS or the generated one).
+func (h *Handler) usingBootstrapPassword() bool {
+	return h.admin != nil && h.admin.Source() != auth.SourcePanel
+}
+
+// AccountGetHandler renders the change-password form at /dashboard/account.
+func (h *Handler) AccountGetHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.renderAccount(w, r, http.StatusOK, "", false)
+	})
+}
+
+// AccountPostHandler changes the admin password.
+func (h *Handler) AccountPostHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !h.parseForm(w, r) {
+			return
+		}
+		err := h.admin.ChangePassword(r.FormValue("current"), r.FormValue("new"), r.FormValue("confirm"))
+		if err != nil {
+			h.renderAccount(w, r, http.StatusUnprocessableEntity, err.Error(), false)
+			return
+		}
+		h.renderAccount(w, r, http.StatusOK, "", true)
+	})
+}
+
+func (h *Handler) renderAccount(w http.ResponseWriter, r *http.Request, status int, errMsg string, changed bool) {
+	if h.admin == nil {
+		http.Error(w, "account management disabled", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	views.Account(views.AccountView{
+		User:              h.admin.User(),
+		Source:            string(h.admin.Source()),
+		MinLength:         auth.MinPasswordLength,
+		Error:             errMsg,
+		Changed:           changed,
+		BootstrapPassword: h.usingBootstrapPassword(),
+	}).Render(r.Context(), w)
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +147,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return cards[i].Name < cards[j].Name
 	})
 
-	views.Dashboard(cards, h.loc).Render(r.Context(), w)
+	views.Dashboard(cards, h.loc, h.usingBootstrapPassword()).Render(r.Context(), w)
 }
 
 // ExploreHandler returns the handler for /dashboard/services/{name}.
@@ -212,10 +265,11 @@ func (h *Handler) editorView() views.EditorView {
 
 	content, _ := json.MarshalIndent(services, "", "  ")
 	return views.EditorView{
-		Path:        h.cfgMgr.Path(),
-		Routes:      routes,
-		Content:     string(content),
-		TokenHeader: middleware.GatewayTokenHeader,
+		Path:              h.cfgMgr.Path(),
+		Routes:            routes,
+		Content:           string(content),
+		TokenHeader:       middleware.GatewayTokenHeader,
+		BootstrapPassword: h.usingBootstrapPassword(),
 	}
 }
 
