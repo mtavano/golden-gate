@@ -6,7 +6,6 @@ package storagetest
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,7 +17,7 @@ import (
 // SQLite returns a migrated SQLite database that is removed after the test.
 func SQLite(t testing.TB) *storage.SqlStore {
 	t.Helper()
-	db, err := storage.Open("", filepath.Join(t.TempDir(), "gg.db"))
+	db, err := storage.Open("", "", filepath.Join(t.TempDir(), "gg.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,42 +26,45 @@ func SQLite(t testing.TB) *storage.SqlStore {
 }
 
 // Postgres returns a migrated database in a fresh schema of
-// TEST_DATABASE_URL, dropped after the test. It skips without the variable.
+// TEST_DATABASE_URL, created by storage.Open itself (the production path) and
+// dropped after the test. It skips without the variable.
 func Postgres(t testing.TB) *storage.SqlStore {
 	t.Helper()
-	base := os.Getenv("TEST_DATABASE_URL")
-	if base == "" {
-		t.Skip("TEST_DATABASE_URL not set")
-	}
+	base := PostgresURL(t)
+	schema := RandomSchema()
 
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	schema := "gg_test_" + hex.EncodeToString(b)
+	t.Cleanup(func() {
+		admin, err := sqlx.Open("pgx", base)
+		if err != nil {
+			return
+		}
+		defer admin.Close()
+		_, _ = admin.Exec("DROP SCHEMA IF EXISTS " + schema + " CASCADE")
+	})
 
-	admin, err := sqlx.Open("pgx", base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { admin.Close() })
-	if _, err := admin.Exec("CREATE SCHEMA " + schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = admin.Exec("DROP SCHEMA " + schema + " CASCADE") })
-
-	u, err := url.Parse(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := u.Query()
-	q.Set("search_path", schema) // pgx passes unknown params as runtime params
-	u.RawQuery = q.Encode()
-
-	db, err := storage.Open(u.String(), "")
+	db, err := storage.Open(base, schema, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
 	return db
+}
+
+// PostgresURL returns TEST_DATABASE_URL or skips the test.
+func PostgresURL(t testing.TB) string {
+	t.Helper()
+	base := os.Getenv("TEST_DATABASE_URL")
+	if base == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	return base
+}
+
+// RandomSchema returns a unique, valid schema name for a test.
+func RandomSchema() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return "gg_test_" + hex.EncodeToString(b)
 }
 
 // Each runs fn once per engine: SQLite always, Postgres when configured.

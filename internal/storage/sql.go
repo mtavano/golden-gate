@@ -3,8 +3,12 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
@@ -28,19 +32,29 @@ const (
 type SqlStore struct {
 	*sqlx.DB
 	dialect Dialect
+	schema  string // Postgres schema holding every table, "" = server default
 }
+
+// DefaultSchema is the Postgres schema Golden Gate uses unless DB_SCHEMA says
+// otherwise. A dedicated schema keeps its tables, and goose's version table,
+// apart from any other application sharing the database.
+const DefaultSchema = "golden_gate"
+
+var schemaNameRe = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 var _ Database = &SqlStore{}
 
 // Open connects to Postgres when databaseURL is set, otherwise to the SQLite
-// file at sqlitePath, and applies pending migrations.
-func Open(databaseURL, sqlitePath string) (*SqlStore, error) {
+// file at sqlitePath, and applies pending migrations. On Postgres every table
+// lives in schema (created if missing); an empty schema uses the server's
+// default search_path.
+func Open(databaseURL, schema, sqlitePath string) (*SqlStore, error) {
 	var (
 		st  *SqlStore
 		err error
 	)
 	if databaseURL != "" {
-		st, err = openPostgres(databaseURL)
+		st, err = openPostgres(databaseURL, schema)
 	} else {
 		st, err = openSQLite(sqlitePath)
 	}
@@ -54,8 +68,19 @@ func Open(databaseURL, sqlitePath string) (*SqlStore, error) {
 	return st, nil
 }
 
-func openPostgres(url string) (*SqlStore, error) {
-	db, err := sqlx.Open("pgx", url)
+func openPostgres(rawURL, schema string) (*SqlStore, error) {
+	dsn := rawURL
+	if schema != "" {
+		if !schemaNameRe.MatchString(schema) {
+			return nil, fmt.Errorf("storage: invalid DB_SCHEMA %q (lowercase letters, digits and _)", schema)
+		}
+		var err error
+		if dsn, err = withSearchPath(rawURL, schema); err != nil {
+			return nil, err
+		}
+	}
+
+	db, err := sqlx.Open("pgx", dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -71,12 +96,39 @@ func openPostgres(url string) (*SqlStore, error) {
 		pingErr = db.PingContext(ctx)
 		cancel()
 		if pingErr == nil {
-			return &SqlStore{DB: db, dialect: Postgres}, nil
+			break
 		}
 		time.Sleep(2 * time.Second)
 	}
-	db.Close()
-	return nil, errors.Wrap(pingErr, "storage: cannot reach Postgres (DATABASE_URL)")
+	if pingErr != nil {
+		db.Close()
+		return nil, errors.Wrap(pingErr, "storage: cannot reach Postgres (DATABASE_URL)")
+	}
+
+	if schema != "" {
+		// schema matched schemaNameRe, so it is safe to interpolate.
+		if _, err := db.Exec(`CREATE SCHEMA IF NOT EXISTS "` + schema + `"`); err != nil {
+			db.Close()
+			return nil, errors.Wrapf(err, "storage: creating schema %q", schema)
+		}
+	}
+	return &SqlStore{DB: db, dialect: Postgres, schema: schema}, nil
+}
+
+// withSearchPath makes every connection resolve unqualified names in schema
+// only. It accepts URL DSNs (postgres://…) and key=value DSNs.
+func withSearchPath(dsn, schema string) (string, error) {
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			return "", errors.Wrap(err, "storage: parsing DATABASE_URL")
+		}
+		q := u.Query()
+		q.Set("search_path", schema) // pgx sends unknown params as runtime params
+		u.RawQuery = q.Encode()
+		return u.String(), nil
+	}
+	return dsn + " search_path=" + schema, nil
 }
 
 func openSQLite(path string) (*SqlStore, error) {
@@ -114,6 +166,9 @@ func (st *SqlStore) Dialect() Dialect { return st.dialect }
 // Describe is a human-readable name of where data lives, for the UI.
 func (st *SqlStore) Describe() string {
 	if st.dialect == Postgres {
+		if st.schema != "" {
+			return "PostgreSQL, schema " + st.schema
+		}
 		return "PostgreSQL"
 	}
 	return "SQLite"

@@ -8,7 +8,11 @@ type Config struct {
 	// DatabaseURL selects Postgres (e.g. Railway's ${{Postgres.DATABASE_URL}}).
 	// When empty, the SQLite file at DBPath is used.
 	DatabaseURL string `envconfig:"database_url"`
-	DBPath      string `envconfig:"db_path" default:"./data/golden_gate.db"`
+	// DBSchema is the Postgres schema for every Golden Gate table, created
+	// if missing, so a shared database never mixes with other apps. Set it
+	// to "public" to use the default schema.
+	DBSchema string `envconfig:"db_schema" default:"golden_gate"`
+	DBPath   string `envconfig:"db_path" default:"./data/golden_gate.db"`
 	// ConfigPath is only a seed: routes are read from it the first time the
 	// database has none. After that they live in the database.
 	ConfigPath   string `envconfig:"config_path" default:"./configs/service.json"`
